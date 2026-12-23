@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 use App\Tests\Application\AskSyncContext;
 use App\Tests\Application\GarminContext;
+use App\Tests\Application\ListHeartDaysContext;
+use App\Tests\Application\ListNightsContext;
 use App\Tests\Application\ListWeighInsContext;
+use App\Tests\Application\ShowHeartTrendContext;
+use App\Tests\Application\ShowSleepTrendContext;
 use App\Tests\Application\ShowTrendContext;
-use App\Tests\Application\SyncWeighInsContext;
+use App\Tests\Application\SyncGarminContext;
 use App\Tests\TestContainer;
 use Behat\Config\Config;
 use Behat\Config\Profile;
@@ -24,10 +28,14 @@ return new Config()->withProfile(
             'autowire' => true,
         ])->withContexts(
             GarminContext::class,
-            SyncWeighInsContext::class,
+            SyncGarminContext::class,
             AskSyncContext::class,
             ListWeighInsContext::class,
             ShowTrendContext::class,
+            ListNightsContext::class,
+            ShowSleepTrendContext::class,
+            ListHeartDaysContext::class,
+            ShowHeartTrendContext::class,
         ),
     ),
 );

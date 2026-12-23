@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Contract;
 
 use App\Domain\GarminProblem;
+use App\Domain\Kind;
 use App\Domain\SyncState;
 use App\Domain\SyncStatus;
 use App\Infrastructure\InMemory\InMemorySyncState;
@@ -48,6 +49,11 @@ final class SyncStateTest extends TestCase
         $failed = new SyncStatus($at, null, $at, new GarminProblem('Refused', 'A new key.', true));
         $state->finish($failed, $at);
         self::assertEquals($failed, $state->status());
+
+        $partly = $failed->failed(new GarminProblem('No answer', 'Wait.'), $at, [Kind::Weight, Kind::Hrv]);
+        $state->finish($partly, $at);
+        self::assertEquals($partly, $state->status());
+        self::assertSame([Kind::Weight, Kind::Hrv], $state->status()->historiesRead);
 
         $succeeded = $failed->succeeded($at->modify('+1 hour'));
         $state->finish($succeeded, $at->modify('+1 hour'));

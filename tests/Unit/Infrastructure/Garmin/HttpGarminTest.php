@@ -5,9 +5,13 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Infrastructure\Garmin;
 
 use App\Domain\BodyComposition;
+use App\Domain\DayAnswer;
 use App\Domain\Days;
 use App\Domain\GarminProblem;
+use App\Domain\HrvStatus;
+use App\Domain\Night;
 use App\Domain\Readings;
+use App\Domain\SleepPhases;
 use App\Infrastructure\Garmin\HttpGarmin;
 use App\Tests\Support\Made;
 use App\Tests\Support\TestClock;
@@ -23,6 +27,8 @@ use function Safe\json_encode;
 /** The Garmin client on a stand-in HTTP client playing connections and Garmin. The measurements are made up. */
 final class HttpGarminTest extends TestCase
 {
+    private const string API = 'https://personal.connectapi.garmin.com';
+
     private TestClock $clock;
 
     /** @var list<string> `METHOD url` of each request */
@@ -166,7 +172,162 @@ final class HttpGarminTest extends TestCase
         self::assertFalse($answer->ownerMustAct);
     }
 
-    /** @param list<MockResponse> $weights Garmin's answers about weight, one after another */
+    public function testNightsAreAskedForAMonthAtATime(): void
+    {
+        $answer = $this->garmin([
+            self::json([self::night(), ['calendarDate' => null, 'sleepTimeSeconds' => null, 'retro' => false]]),
+            self::json([self::night([
+                'calendarDate' => '2026-11-16',
+                'sleepStartTimestampGMT' => 1794777000000,
+                'sleepEndTimestampGMT' => 1794803400000,
+                'sleepStartTimestampLocal' => 1794780600000,
+                'sleepEndTimestampLocal' => 1794807000000,
+                'deepSleepSeconds' => null,
+                'sleepScores' => null,
+                'avgHeartRate' => null,
+            ])]),
+        ])->nights($this->days());
+
+        self::assertInstanceOf(DayAnswer::class, $answer);
+        self::assertSame(0, $answer->notUnderstood, 'a day without a night is understood');
+        self::assertCount(2, $answer->records);
+        [$old, $new] = $answer->records;
+        self::assertSame(['2026-11-16', null, null, null], [
+            $old->day()->asString(),
+            $old->phases,
+            $old->score,
+            $old->averageHeartRate,
+        ]);
+        self::assertEquals(Night::from(
+            Made::day('2026-12-15'),
+            new DateTimeImmutable('2026-12-14T21:50:00Z'),
+            new DateTimeImmutable('2026-12-15T05:20:00Z'),
+            '22:50',
+            '06:20',
+            25800,
+            1200,
+            new SleepPhases(5400, 14400, 6000, 900),
+            81,
+            51,
+        ), $new);
+        self::assertSame([
+            self::API . '/sleep-service/sleep/dailySleepSummariesByDate?startDate=2026-11-17&endDate=2026-12-17',
+            self::API . '/sleep-service/sleep/dailySleepSummariesByDate?startDate=2026-11-16&endDate=2026-11-16',
+        ], $this->asked());
+    }
+
+    public function testAHistoryEndsWhereAYearHasNothing(): void
+    {
+        $empty = array_fill(0, 11, self::json([]));
+        $garmin = $this->garmin([...$empty, self::json([self::night()]), ...$empty, self::json([]), self::json([])]);
+
+        $answer = $garmin->nights(Days::all(new DateTimeImmutable('2026-12-16T08:00:00Z')));
+
+        self::assertInstanceOf(DayAnswer::class, $answer);
+        self::assertCount(1, $answer->records, 'found after eleven months without a night');
+        self::assertCount(24, $this->asked());
+    }
+
+    public function testOneSpanThatFailsFailsTheKind(): void
+    {
+        $answer = $this->garmin([self::json([self::night()]), new MockResponse('', ['http_code' => 504])])
+            ->nights($this->days());
+
+        self::assertInstanceOf(GarminProblem::class, $answer);
+        self::assertFalse($answer->ownerMustAct);
+    }
+
+    public function testNightsNotUnderstoodAreCounted(): void
+    {
+        $answer = $this->garmin([self::json([
+            self::night(),
+            self::night(['calendarDate' => 'yesterday']),
+            self::night(['sleepEndTimestampGMT' => null]),
+            self::night(['sleepStartTimestampLocal' => null]),
+            self::night(['sleepTimeSeconds' => 'long']),
+            ['calendarDate' => '2026-12-10', 'duration' => 25800],
+            'a night',
+        ]), self::json([])])->nights($this->days());
+
+        self::assertInstanceOf(DayAnswer::class, $answer);
+        self::assertCount(1, $answer->records);
+        self::assertSame(6, $answer->notUnderstood);
+    }
+
+    public function testDailySummariesBecomeHeartRates(): void
+    {
+        $day = static fn (string $day, ?int $resting, ?int $lowest, ?int $highest): array => [
+            'calendarDate' => $day,
+            'heartRate' => ['minValue' => $lowest, 'maxValue' => $highest, 'restingValue' => $resting],
+            'stress' => [],
+        ];
+        $answer = $this->garmin([self::json(['data' => [
+            $day('2026-12-14', 52, 44, 171),
+            $day('2026-12-15', null, 47, 120),
+            $day('2026-12-13', null, null, null),
+            ['calendarDate' => '2026-12-12'],
+            $day('2026-12-11', 52, null, 171),
+            $day('soon', 52, 44, 171),
+        ]])])->heartDays($this->days());
+
+        self::assertEquals(new DayAnswer([
+            Made::heartDay('2026-12-14', 52, 44, 171),
+            Made::heartDay('2026-12-15', null, 47, 120),
+        ], 2), $answer);
+        self::assertSame(
+            [self::API . '/usersummary-service/v2/dailysummaries?startDate=2026-11-16&endDate=2026-12-17'],
+            $this->asked(),
+        );
+    }
+
+    public function testVariabilityIsRead(): void
+    {
+        $night = static fn (string $day, ?int $average, string $status): array => [
+            'calendarDate' => $day,
+            'weeklyAvg' => 52,
+            'lastNightAvg' => $average,
+            'baseline' => ['lowUpper' => 44, 'balancedLow' => 48, 'balancedUpper' => 66, 'markerValue' => 0.4],
+            'status' => $status,
+        ];
+        $answer = $this->garmin([self::json(['hrvSummaries' => [
+            $night('2026-12-14', 61, 'BALANCED'),
+            $night('2026-12-15', null, 'BALANCED'),
+            $night('2026-12-13', 0, 'BALANCED'),
+            [...$night('2026-12-12', 58, 'NONE'), 'baseline' => null, 'weeklyAvg' => null],
+            ['calendarDate' => '2026-12-11'],
+        ]])])->hrvNights($this->days());
+
+        self::assertEquals(new DayAnswer([
+            Made::hrvNight('2026-12-14', 61, HrvStatus::Balanced),
+            Made::hrvNight('2026-12-12', 58),
+        ], 2), $answer);
+        self::assertSame([self::API . '/hrv-service/hrv/daily/2026-11-16/2026-12-17'], $this->asked());
+    }
+
+    public function testNoContentIsNoVariability(): void
+    {
+        $answer = $this->garmin([new MockResponse('', ['http_code' => 204])])->hrvNights($this->days());
+
+        self::assertEquals(new DayAnswer([]), $answer);
+    }
+
+    public function testAnotherShapeIsAProblemOfItsKind(): void
+    {
+        $garmin = $this->garmin([self::json(['nights' => []]), self::json([]), self::json([])]);
+
+        foreach (
+            [
+                'sleep' => $garmin->nights($this->days()),
+                'heart rate' => $garmin->heartDays($this->days()),
+                'heart rate variability' => $garmin->hrvNights($this->days()),
+            ] as $what => $answer
+        ) {
+            self::assertInstanceOf(GarminProblem::class, $answer);
+            self::assertSame("Garmin answered something that is not about $what", $answer->message);
+        }
+    }
+
+    /** @param list<MockResponse> $weights Garmin's answers, one after another */
     private function garmin(
         array $weights,
         ?MockResponse $connections = null,
@@ -213,6 +374,45 @@ final class HttpGarminTest extends TestCase
     private function tokensAskedFor(): array
     {
         return array_values(array_filter($this->requests, static fn (string $r): bool => str_ends_with($r, '/token')));
+    }
+
+    /** @return list<string> what Garmin was asked for, without the token */
+    private function asked(): array
+    {
+        return array_values(array_map(
+            static fn (string $r): string => substr($r, strlen('GET ')),
+            array_filter($this->requests, static fn (string $r): bool => str_starts_with($r, 'GET ' . self::API)),
+        ));
+    }
+
+    private static function json(mixed $body): MockResponse
+    {
+        return new MockResponse(json_encode($body));
+    }
+
+    /**
+     * @param array<string, mixed> $values
+     * @return array<string, mixed>
+     */
+    private static function night(array $values = []): array
+    {
+        return [
+            'id' => 1,
+            'calendarDate' => '2026-12-15',
+            'sleepTimeSeconds' => 25800,
+            'napTimeSeconds' => 1200,
+            'sleepStartTimestampGMT' => 1797285000000,
+            'sleepEndTimestampGMT' => 1797312000000,
+            'sleepStartTimestampLocal' => 1797288600000,
+            'sleepEndTimestampLocal' => 1797315600000,
+            'deepSleepSeconds' => 5400,
+            'lightSleepSeconds' => 14400,
+            'remSleepSeconds' => 6000,
+            'awakeSleepSeconds' => 900,
+            'avgHeartRate' => 51.0,
+            'sleepScores' => ['overall' => ['value' => 81, 'qualifierKey' => 'GOOD']],
+            ...$values,
+        ];
     }
 
     /** @param list<array<string, mixed>> $metrics */

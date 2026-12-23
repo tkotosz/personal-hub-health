@@ -26,7 +26,7 @@ final readonly class PostgresNotices implements Notices
         $since = $failingSince->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s');
         $this->transaction->run(fn () => $this->events->record('health.notification.requested', 'garmin', [
             'dedupeKey' => "garmin-failing:$since",
-            'title' => 'Weight is not synced from Garmin',
+            'title' => 'Health is not synced from Garmin',
             'text' => mb_strimwidth("$problem->message. $problem->whatToDo", 0, 300, '…'),
             'link' => '/connections',
             'urgency' => 'normal',

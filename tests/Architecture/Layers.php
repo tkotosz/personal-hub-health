@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Architecture;
 
+use BackedEnum;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -16,6 +17,7 @@ use PHPat\Test\Builder\Rule;
 use PHPat\Test\PHPat;
 use Psr\Clock\ClockInterface;
 use RuntimeException;
+use Safe\DateTimeImmutable as SafeDateTimeImmutable;
 use Throwable;
 use Turnout\Pipeline\DomainError;
 use UnitEnum;
@@ -39,6 +41,9 @@ final class Layers
                 Selector::inNamespace('Tkotosz\NoThrow'),
                 Selector::classname(RuntimeException::class),
                 Selector::classname(DateTimeImmutable::class),
+                Selector::classname(SafeDateTimeImmutable::class),
+                Selector::classname(UnitEnum::class),
+                Selector::classname(BackedEnum::class),
                 // a value that can't be made (InvalidValue) is a domain error, as the pipeline knows them
                 Selector::classname(DomainError::class),
             )

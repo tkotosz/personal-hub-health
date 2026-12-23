@@ -7,7 +7,6 @@ namespace App\Infrastructure\Postgres;
 use App\Application\ListWeighIns\Data\WeighInsQuery;
 use App\Application\ListWeighIns\ReadModel\ListedWeighIns;
 use App\Application\ListWeighIns\ReadModel\WeighInPage;
-use App\Application\ShowTrend\Data\PeriodLength;
 use App\Application\ShowTrend\Data\TrendQuery;
 use App\Application\ShowTrend\ReadModel\Period;
 use App\Application\ShowTrend\ReadModel\Trend;
@@ -23,7 +22,6 @@ use App\Domain\Weight;
 use App\Infrastructure\Uuid7;
 use DateTimeImmutable;
 use PDO;
-use PDOException;
 use RuntimeException;
 use Tkotosz\CloudEventsOutbox\EventRecorder;
 
@@ -36,13 +34,16 @@ final readonly class PostgresWeighIns implements WeighIns, ListedWeighIns, Trend
     private const string VALUES = 'day, weight_grams, bmi, body_fat_percent, body_water_percent, muscle_mass_grams,'
         . ' bone_mass_grams';
 
+    private Rows $rows;
+
     public function __construct(private PDO $pdo, private EventRecorder $events, private Transaction $transaction)
     {
+        $this->rows = new Rows($pdo);
     }
 
     public function of(Days $days): array
     {
-        return array_map(self::weighIn(...), $this->rows(
+        return array_map(self::weighIn(...), $this->rows->read(
             'SELECT ' . self::columns()
                 . ' FROM weigh_ins WHERE day BETWEEN :from AND :to ORDER BY weigh_ins.measured_at',
             ['from' => $days->from->asString(), 'to' => $days->to->asString()],
@@ -78,33 +79,28 @@ final readonly class PostgresWeighIns implements WeighIns, ListedWeighIns, Trend
     public function page(WeighInsQuery $query): WeighInPage
     {
         [$within, $values] = self::within($query->from, $query->before);
-        $rows = $this->rows(
+        $rows = $this->rows->read(
             'SELECT ' . self::columns() . " FROM weigh_ins WHERE $within"
             . ($query->afterId === null ? '' : ' AND weigh_ins.measured_at <'
                 . ' (SELECT last.measured_at FROM weigh_ins AS last WHERE last.id = CAST(:after AS uuid))')
             . ' ORDER BY weigh_ins.measured_at DESC LIMIT ' . ($query->first + 1),
             $query->afterId === null ? $values : [...$values, 'after' => $query->afterId],
         );
-        $total = $this->rows("SELECT COUNT(*) AS total FROM weigh_ins WHERE $within", $values);
+        $total = $this->rows->read("SELECT COUNT(*) AS total FROM weigh_ins WHERE $within", $values);
 
         return new WeighInPage(
             array_map(self::weighIn(...), array_slice($rows, 0, $query->first)),
             count($rows) > $query->first,
-            self::int($total[0]['total'] ?? null) ?? 0,
+            Rows::int($total[0]['total'] ?? null) ?? 0,
         );
     }
 
     public function trend(TrendQuery $query): Trend
     {
         [$within, $values] = self::within($query->from, $query->before);
-        $unit = match ($query->by) {
-            PeriodLength::Day => 'day',
-            PeriodLength::Week => 'week',
-            PeriodLength::Month => 'month',
-        };
 
-        return new Trend(array_map(self::period(...), $this->rows(
-            "SELECT to_char(date_trunc('$unit', day), 'YYYY-MM-DD') AS starts_on, COUNT(*) AS count,"
+        return new Trend(array_map(self::period(...), $this->rows->read(
+            'SELECT ' . PeriodUnit::firstDay($query->by) . ' AS starts_on, COUNT(*) AS count,'
             . ' AVG(weight_grams) AS average, MIN(weight_grams) AS lowest, MAX(weight_grams) AS highest,'
             . ' AVG(body_fat_percent) AS fat, AVG(muscle_mass_grams) AS muscle'
             . " FROM weigh_ins WHERE $within GROUP BY 1 ORDER BY 1",
@@ -136,27 +132,6 @@ final readonly class PostgresWeighIns implements WeighIns, ListedWeighIns, Trend
         return [implode(' AND ', $conditions), $values];
     }
 
-    /**
-     * @param array<string, ?string> $values
-     * @return list<array<array-key, mixed>>
-     * @throws RuntimeException the database is down
-     */
-    private function rows(string $sql, array $values): array
-    {
-        try {
-            $statement = $this->pdo->prepare($sql);
-            $statement->execute($values);
-
-            return array_values(array_filter($statement->fetchAll(PDO::FETCH_ASSOC), is_array(...)));
-        } catch (PDOException $exception) {
-            throw new RuntimeException(
-                'The weigh-ins could not be read: ' . $exception->getMessage(),
-                0,
-                $exception,
-            );
-        }
-    }
-
     private static function columns(): string
     {
         return 'id, ' . Times::column('measured_at') . ', ' . self::VALUES;
@@ -184,46 +159,31 @@ final readonly class PostgresWeighIns implements WeighIns, ListedWeighIns, Trend
         $id = $row['id'] ?? null;
         $at = Times::read($row['measured_at'] ?? null);
         $day = Day::from(is_string($row['day'] ?? null) ? $row['day'] : '');
-        $weight = Weight::fromGrams(self::int($row['weight_grams'] ?? null) ?? 0);
+        $weight = Weight::fromGrams(Rows::int($row['weight_grams'] ?? null) ?? 0);
         if (!is_string($id) || $id === '' || $at === null || !$day instanceof Day || !$weight instanceof Weight) {
             throw new RuntimeException('A stored weigh-in is not one');
         }
 
         return new WeighIn($id, new Reading($at, $day, $weight, new BodyComposition(
-            self::float($row['bmi'] ?? null),
-            self::float($row['body_fat_percent'] ?? null),
-            self::float($row['body_water_percent'] ?? null),
-            self::int($row['muscle_mass_grams'] ?? null),
-            self::int($row['bone_mass_grams'] ?? null),
+            Rows::float($row['bmi'] ?? null),
+            Rows::float($row['body_fat_percent'] ?? null),
+            Rows::float($row['body_water_percent'] ?? null),
+            Rows::int($row['muscle_mass_grams'] ?? null),
+            Rows::int($row['bone_mass_grams'] ?? null),
         )));
     }
 
     /** @param array<array-key, mixed> $row */
     private static function period(array $row): Period
     {
-        $startsOn = Day::from(is_string($row['starts_on'] ?? null) ? $row['starts_on'] : '');
-        if (!$startsOn instanceof Day) {
-            throw new RuntimeException('A period has no first day');
-        }
-
         return new Period(
-            $startsOn,
-            max(1, self::int($row['count'] ?? null) ?? 1),
-            self::float($row['average'] ?? null) ?? 0.0,
-            self::int($row['lowest'] ?? null) ?? 0,
-            self::int($row['highest'] ?? null) ?? 0,
-            self::float($row['fat'] ?? null),
-            self::float($row['muscle'] ?? null),
+            Rows::day($row['starts_on'] ?? null),
+            max(1, Rows::int($row['count'] ?? null) ?? 1),
+            Rows::float($row['average'] ?? null) ?? 0.0,
+            Rows::int($row['lowest'] ?? null) ?? 0,
+            Rows::int($row['highest'] ?? null) ?? 0,
+            Rows::float($row['fat'] ?? null),
+            Rows::float($row['muscle'] ?? null),
         );
-    }
-
-    private static function int(mixed $value): ?int
-    {
-        return is_numeric($value) ? (int) $value : null;
-    }
-
-    private static function float(mixed $value): ?float
-    {
-        return is_numeric($value) ? (float) $value : null;
     }
 }

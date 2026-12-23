@@ -8,6 +8,7 @@ use App\Application\AskSync\AskSync;
 use App\Application\AskSync\Data\SyncWish;
 use App\Application\ShowStatus\Data\StatusQuery;
 use App\Application\ShowStatus\ShowStatus;
+use App\Domain\Kind;
 use App\Domain\SyncStatus;
 use App\Tests\Support\TestClock;
 use Behat\Behat\Context\Context;
@@ -51,7 +52,9 @@ final class AskSyncContext implements Context
     public function theWholeHistoryIsDue(): void
     {
         $this->aSyncIsDue();
-        Assert::true($this->status()->wantsHistory());
+        foreach (Kind::cases() as $kind) {
+            Assert::true($this->status()->wantsHistoryOf($kind));
+        }
     }
 
     private function ask(bool $wholeHistory): void

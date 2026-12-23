@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Presentation\Cli\Worker;
 
 use App\Domain\GarminProblem;
+use App\Domain\Kind;
 use App\Infrastructure\InMemory\InMemoryGarmin;
 use App\Infrastructure\InMemory\InMemorySyncState;
 use App\Presentation\Cli\Worker\Schedule;
@@ -20,7 +21,7 @@ use Turnout\Pipelines;
 
 use function Safe\json_encode;
 
-/** The worker's schedule: when it looks, what it starts, and that its log has no weight in it. */
+/** The worker's schedule: when it looks, what it starts, and that its log has no measurement in it. */
 final class ScheduleTest extends TestCase
 {
     /** @var list<string> */
@@ -31,14 +32,20 @@ final class ScheduleTest extends TestCase
         $container = TestContainer::create();
         $garmin = $container->get(InMemoryGarmin::class);
         $garmin->readings['a'] = Made::reading('2026-12-15T06:30:00Z', 80123);
+        $garmin->nights['a'] = Made::night('2026-12-15');
         $schedule = $this->schedule($container);
 
         $schedule->look();
         $container->get(TestClock::class)->pass(60);
         $schedule->look();
 
-        self::assertCount(1, $garmin->askedFor, 'not due again after a minute');
-        self::assertSame(['info Garmin followed {"added":1,"changed":0,"removed":0}'], $this->lines);
+        self::assertSame(Kind::cases(), $garmin->askedFor, 'not due again after a minute');
+        self::assertSame([
+            'info Garmin followed {"kind":"weight","added":1,"changed":0,"removed":0}',
+            'info Garmin followed {"kind":"sleep","added":1,"changed":0,"removed":0}',
+            'info Garmin followed {"kind":"heart_rate","added":0,"changed":0,"removed":0}',
+            'info Garmin followed {"kind":"hrv","added":0,"changed":0,"removed":0}',
+        ], $this->lines);
     }
 
     public function testAWishIsSeenWithinSeconds(): void
@@ -56,17 +63,21 @@ final class ScheduleTest extends TestCase
         $clock->pass(1);
         $schedule->look();
 
-        self::assertSame([1, 2], [$after14, count($garmin->askedFor)]);
+        self::assertSame([4, 8], [$after14, count($garmin->askedFor)]);
     }
 
     public function testAProblemOutThereIsAWarning(): void
     {
         $container = TestContainer::create();
-        $container->get(InMemoryGarmin::class)->problem = new GarminProblem('No answer', 'Wait.');
+        $container->get(InMemoryGarmin::class)->problems['sleep'] = new GarminProblem('No answer', 'Wait.');
 
         $this->schedule($container)->look();
 
-        self::assertSame(['warning Garmin was not followed: {problem} {"problem":"No answer"}'], $this->lines);
+        self::assertCount(4, $this->lines);
+        self::assertSame(
+            'warning Garmin was not followed: {problem} {"kind":"sleep","problem":"No answer"}',
+            $this->lines[1],
+        );
     }
 
     public function testWhatWasNotUnderstoodIsAWarning(): void
@@ -76,7 +87,10 @@ final class ScheduleTest extends TestCase
 
         $this->schedule($container)->look();
 
-        self::assertSame('warning Garmin sent weigh-ins that were not understood {"count":2}', $this->lines[0]);
+        self::assertSame(
+            'warning Garmin sent something that was not understood {"kind":"weight","count":2}',
+            $this->lines[0],
+        );
     }
 
     private function schedule(Container $container): Schedule

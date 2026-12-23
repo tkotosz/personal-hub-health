@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Application;
 
-use App\Application\SyncWeighIns\Data\Synced;
-use App\Application\SyncWeighIns\Data\SyncNow;
-use App\Application\SyncWeighIns\SyncWeighIns;
+use App\Application\SyncGarmin\Data\Synced;
+use App\Application\SyncGarmin\Data\SyncNow;
+use App\Application\SyncGarmin\SyncGarmin;
 use App\Domain\GarminProblem;
+use App\Domain\Kind;
 use App\Infrastructure\InMemory\InMemoryGarmin;
 use App\Tests\Support\Made;
 use App\Tests\Support\TestClock;
@@ -58,6 +59,38 @@ final class GarminContext implements Context
         $this->garmin->notUnderstood = 1;
     }
 
+    #[Given('Garmin has a night of :hours hours on :day')]
+    #[Given('the night of :day is corrected in Garmin to :hours hours')]
+    public function garminHasANight(float $hours, string $day): void
+    {
+        $this->garmin->nights[$day] = Made::night($day, (int) round($hours * 3600));
+    }
+
+    #[Given('the night of :day is gone from Garmin')]
+    public function theNightIsGone(string $day): void
+    {
+        unset($this->garmin->nights[$day]);
+    }
+
+    #[Given('Garmin has a resting heart rate of :resting and a variability of :milliseconds ms on :day')]
+    public function garminHasAHeartRate(int $resting, int $milliseconds, string $day): void
+    {
+        $this->garmin->heartDays[$day] = Made::heartDay($day, $resting);
+        $this->garmin->hrvNights[$day] = Made::hrvNight($day, $milliseconds);
+    }
+
+    #[Given('Garmin has a resting heart rate of :resting on :day, without a night')]
+    public function garminHasAHeartRateOnly(int $resting, string $day): void
+    {
+        $this->garmin->heartDays[$day] = Made::heartDay($day, $resting);
+    }
+
+    #[Given('Garmin has trouble with sleep')]
+    public function garminHasTroubleWithSleep(): void
+    {
+        $this->garmin->problems[Kind::Sleep->value] = new GarminProblem('No answer', 'Nothing, if it passes.');
+    }
+
     #[Given('Garmin refuses the key')]
     public function garminRefusesTheKey(): void
     {
@@ -74,13 +107,14 @@ final class GarminContext implements Context
     public function garminWorksAgain(): void
     {
         $this->garmin->problem = null;
+        $this->garmin->problems = [];
     }
 
     #[Given('the hub has followed Garmin before')]
     #[When('the hub follows Garmin')]
     public function theHubFollowsGarmin(): void
     {
-        Assert::isInstanceOf($this->pipelines->run(SyncWeighIns::class, new SyncNow()), Synced::class);
+        Assert::isInstanceOf($this->pipelines->run(SyncGarmin::class, new SyncNow()), Synced::class);
     }
 
     #[When('an hour later the hub follows Garmin again')]

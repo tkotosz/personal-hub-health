@@ -8,4 +8,13 @@ namespace App\Domain;
 interface Garmin
 {
     public function readings(Days $days): Readings|GarminProblem;
+
+    /** @return DayAnswer<Night>|GarminProblem */
+    public function nights(Days $days): DayAnswer|GarminProblem;
+
+    /** @return DayAnswer<HeartDay>|GarminProblem */
+    public function heartDays(Days $days): DayAnswer|GarminProblem;
+
+    /** @return DayAnswer<HrvNight>|GarminProblem */
+    public function hrvNights(Days $days): DayAnswer|GarminProblem;
 }

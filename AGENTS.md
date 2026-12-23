@@ -1,4 +1,4 @@
-# health: the owner's weight and body composition, from Garmin
+# health: the owner's weight, sleep and heart rate, from Garmin
 
 See `README.md` for how it is laid out, run and checked. It meets personal-hub's service contract
 (its `docs/architecture.md`, section 7, and `contract/`); `make contract-verify` in
@@ -6,8 +6,8 @@ personal-hub checks it. Everything runs in containers (`make test`, `make lint`)
 Docker. The image has the PHP extensions the service needs (amqp, pdo_pgsql, opentelemetry).
 
 **This repository is public, the measurements are not.** Tests, examples, commits and issues use
-invented weights and dates. No real answer of Garmin, and nothing read from one, ever goes in here,
-and no weight ever goes into a log line or an event.
+invented measurements and dates. No real answer of Garmin, and nothing read from one, ever goes in here,
+and no measurement ever goes into a log line or an event.
 
 **This repository builds a Docker image and knows nothing of where or how it runs.** What the image accepts is
 in the README ("The image"): keep it in step with the code. Which version runs, with which settings,
@@ -23,7 +23,7 @@ when a release needs a new setting, container or event label, which then changes
   `src/Presentation/Http/Operations/` (health, metrics, tool file),
   `src/Presentation/Cli/` (`db:migrate`, `worker:run`), `config/services.php` (database, broker, connections, outbox, logger, the runs kept, the
   spans). The service consumes no events. A change that records an event records it through
-  `EventRecorder` inside the change's own transaction (`PostgresWeighIns::apply()`).
+  `EventRecorder` inside the change's own transaction (`PostgresWeighIns::apply()`, `PostgresNights::apply()`).
 - Runs: the runs where a step threw are kept in `var/traces/` (`Traces`: no values, 200 a
   pipeline), a named volume in production (README "Failed runs"); every run and stage is a span
   (`Spans`, the container's `Observer`), nested in the request's span; the kernel's
@@ -116,13 +116,19 @@ missing: harmless here):
 
 - The worker looks every 15 seconds whether a sync is due (`Schedule`, `SyncStatus`), so one asked for
   starts at once. Only one worker may run: nothing locks a sync.
-- What changed is decided in one place, `Changes::between()`: what is kept, what Garmin gave, and
-  what that adds, changes and removes. The rule that a strange answer removes nothing is there.
-- Garmin's answer is read in `WeightAnswer`, one measurement at a time: one it does not understand is
+- One sync follows every `Kind`, one after another (`FollowGarmin`). A new kind is a case there, a store,
+  a method of `Garmin` and a column for its history in `sync_state`.
+- What changed is decided in one place for the weigh-ins, `Changes::between()`, and in one for what there is
+  once a day, `DayChanges::between()`: what is kept, what Garmin gave, and what that adds, changes and
+  removes. The rule that a strange answer removes nothing is there.
+- Garmin's answers are read in `src/Infrastructure/Garmin/*Answer.php`, one record at a time: one it does not understand is
   counted (`notUnderstood`), and the others are kept. A new shape goes there, with an invented
   answer in `HttpGarminTest`.
 - The key is asked from the connections service for each token, never kept. The token Garmin gives for
   it lasts a day and stays in the worker's memory.
+- Garmin gives at most 31 days of sleep at a time (60 is refused with HTTP 400), the daily summaries and
+  the heart rate variability a year. A history is read span by span, from the newest, until a year in
+  a row has nothing (`HttpGarmin::daily()`).
 - Garmin's Personal API is not for sale or documented for others: it can change. What is known of it
   is in `HttpGarmin`.
 

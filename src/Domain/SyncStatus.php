@@ -13,7 +13,7 @@ final readonly class SyncStatus
     private const int AFTER_A_PROBLEM_SECONDS = 900;
 
     /**
-     * @param bool $historyRead whether the whole history came in once
+     * @param list<Kind> $historiesRead the kinds whose whole history came in once
      * @param bool $asked whether a sync was asked for and has not run yet
      * @param bool $historyAsked whether the one asked for is of the whole history
      */
@@ -22,7 +22,7 @@ final readonly class SyncStatus
         public ?DateTimeImmutable $lastSuccessAt = null,
         public ?DateTimeImmutable $failingSince = null,
         public ?GarminProblem $problem = null,
-        public bool $historyRead = false,
+        public array $historiesRead = [],
         public bool $asked = false,
         public bool $historyAsked = false,
     ) {
@@ -39,18 +39,40 @@ final readonly class SyncStatus
         return $now->getTimestamp() - $this->lastSyncAt->getTimestamp() >= $wait;
     }
 
-    public function wantsHistory(): bool
+    /** Whether everything Garmin has came in once. */
+    public function historyRead(): bool
     {
-        return !$this->historyRead || $this->historyAsked;
+        return count($this->historiesRead) === count(Kind::cases());
     }
 
+    public function hasHistoryOf(Kind $kind): bool
+    {
+        return in_array($kind, $this->historiesRead, true);
+    }
+
+    public function wantsHistoryOf(Kind $kind): bool
+    {
+        return $this->historyAsked || !$this->hasHistoryOf($kind);
+    }
+
+    /** A sync that brought in every kind. */
     public function succeeded(DateTimeImmutable $at): self
     {
-        return new self($at, $at, historyRead: true);
+        return new self($at, $at, historiesRead: Kind::cases());
     }
 
-    public function failed(GarminProblem $problem, DateTimeImmutable $at): self
+    /** @param list<Kind> $cameIn the kinds that came in all the same */
+    public function failed(GarminProblem $problem, DateTimeImmutable $at, array $cameIn = []): self
     {
-        return new self($at, $this->lastSuccessAt, $this->failingSince ?? $at, $problem, $this->historyRead);
+        return new self(
+            $at,
+            $this->lastSuccessAt,
+            $this->failingSince ?? $at,
+            $problem,
+            array_values(array_filter(
+                Kind::cases(),
+                fn (Kind $kind): bool => $this->hasHistoryOf($kind) || in_array($kind, $cameIn, true),
+            )),
+        );
     }
 }

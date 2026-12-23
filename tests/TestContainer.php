@@ -4,13 +4,23 @@ declare(strict_types=1);
 
 namespace App\Tests;
 
+use App\Application\ListHeartDays\ReadModel\ListedHeartDays;
+use App\Application\ListNights\ReadModel\ListedNights;
 use App\Application\ListWeighIns\ReadModel\ListedWeighIns;
+use App\Application\ShowHeartTrend\ReadModel\HeartTrends;
+use App\Application\ShowSleepTrend\ReadModel\SleepTrends;
 use App\Application\ShowTrend\ReadModel\Trends;
 use App\Domain\Garmin;
+use App\Domain\HeartDays;
+use App\Domain\HrvNights;
+use App\Domain\Nights;
 use App\Domain\Notices;
 use App\Domain\SyncState;
 use App\Domain\WeighIns;
 use App\Infrastructure\InMemory\InMemoryGarmin;
+use App\Infrastructure\InMemory\InMemoryHeartDays;
+use App\Infrastructure\InMemory\InMemoryHrvNights;
+use App\Infrastructure\InMemory\InMemoryNights;
 use App\Infrastructure\InMemory\InMemoryNotices;
 use App\Infrastructure\InMemory\InMemorySyncState;
 use App\Infrastructure\InMemory\InMemoryWeighIns;
@@ -46,6 +56,9 @@ final class TestContainer
     public static function kernel(array $services = []): Kernel
     {
         $weighIns = new InMemoryWeighIns();
+        $nights = new InMemoryNights();
+        $hrvNights = new InMemoryHrvNights();
+        $heartDays = new InMemoryHeartDays($hrvNights);
         $state = new InMemorySyncState();
         $garmin = new InMemoryGarmin();
         $notices = new InMemoryNotices();
@@ -56,6 +69,16 @@ final class TestContainer
             WeighIns::class => $weighIns,
             ListedWeighIns::class => $weighIns,
             Trends::class => $weighIns,
+            InMemoryNights::class => $nights,
+            Nights::class => $nights,
+            ListedNights::class => $nights,
+            SleepTrends::class => $nights,
+            InMemoryHrvNights::class => $hrvNights,
+            HrvNights::class => $hrvNights,
+            InMemoryHeartDays::class => $heartDays,
+            HeartDays::class => $heartDays,
+            ListedHeartDays::class => $heartDays,
+            HeartTrends::class => $heartDays,
             InMemorySyncState::class => $state,
             SyncState::class => $state,
             InMemoryGarmin::class => $garmin,
@@ -78,6 +101,8 @@ final class TestContainer
     {
         $pdo = new PDO('sqlite::memory:', options: [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
         $pdo->exec('CREATE TABLE weigh_ins (id TEXT PRIMARY KEY)');
+        $pdo->exec('CREATE TABLE nights (day TEXT PRIMARY KEY)');
+        $pdo->exec('CREATE TABLE heart_days (day TEXT PRIMARY KEY)');
         $pdo->exec('CREATE TABLE sync_state (problem TEXT)');
         $pdo->exec('CREATE TABLE outbox (id TEXT PRIMARY KEY)');
 
