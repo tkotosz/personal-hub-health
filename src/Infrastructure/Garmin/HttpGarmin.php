@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Garmin;
 
+use App\Domain\DayAnswer;
+use App\Domain\DayRecord;
 use App\Domain\Days;
 use App\Domain\Garmin;
 use App\Domain\GarminProblem;
+use App\Domain\Kind;
 use App\Domain\Readings;
+use Closure;
 use JsonException;
 use PersonalHub\Sdk\Connections\Connections;
 use PersonalHub\Sdk\Connections\ConnectionsUnavailable;
@@ -27,6 +31,11 @@ final class HttpGarmin implements Garmin
     private const string API = 'https://personal.connectapi.garmin.com';
     private const string TOKEN_PATH = '/personalapitoken-service/personal-api/personal-api-key/token';
     private const int KEEP_TOKEN_SECONDS = 43_200;
+    /** The most days of sleep in one answer: 31 works, 60 is refused (HTTP 400). */
+    private const int SLEEP_DAYS = 31;
+    /** The daily summaries and the heart rate variability come for a year at a time. */
+    private const int DAILY_DAYS = 365;
+    private const int NOTHING_BEFORE_DAYS = 365;
 
     /** @var array{key: string, token: string, until: int}|null the token, the key it was made with, and until when it is used */
     private ?array $kept = null;
@@ -44,10 +53,103 @@ final class HttpGarmin implements Garmin
         if ($token instanceof GarminProblem) {
             return $token;
         }
-        $path = sprintf('/weight-service/weight/range/%s/%s', $days->from->asString(), $days->to->asString());
+        $answer = $this->ask($token, sprintf(
+            '/weight-service/weight/range/%s/%s',
+            $days->from->asString(),
+            $days->to->asString(),
+        ), ['includeAll' => 'true']);
+
+        return $answer instanceof GarminProblem
+            ? $answer
+            : WeightAnswer::read($answer->body) ?? self::somethingElse(Kind::Weight);
+    }
+
+    public function nights(Days $days): DayAnswer|GarminProblem
+    {
+        return $this->daily(
+            Kind::Sleep,
+            $days,
+            self::SLEEP_DAYS,
+            static fn (Days $span): array => ['/sleep-service/sleep/dailySleepSummariesByDate', self::range($span)],
+            SleepAnswer::read(...),
+        );
+    }
+
+    public function heartDays(Days $days): DayAnswer|GarminProblem
+    {
+        return $this->daily(
+            Kind::HeartRate,
+            $days,
+            self::DAILY_DAYS,
+            static fn (Days $span): array => ['/usersummary-service/v2/dailysummaries', self::range($span)],
+            HeartRateAnswer::read(...),
+        );
+    }
+
+    public function hrvNights(Days $days): DayAnswer|GarminProblem
+    {
+        return $this->daily(
+            Kind::Hrv,
+            $days,
+            self::DAILY_DAYS,
+            static fn (Days $span): array => [
+                sprintf('/hrv-service/hrv/daily/%s/%s', $span->from->asString(), $span->to->asString()),
+                [],
+            ],
+            HrvAnswer::read(...),
+        );
+    }
+
+    /**
+     * What Garmin gives only for so many days at a time, asked for span by span from the newest, until about a
+     * year in a row had nothing: the history starts after that. One span that fails fails the whole.
+     *
+     * @template T of DayRecord
+     * @param positive-int $length the most days Garmin gives at a time
+     * @param Closure(Days): array{string, array<string, string>} $request the path and the query for a span
+     * @param Closure(mixed): (DayAnswer<T>|null) $read
+     * @return DayAnswer<T>|GarminProblem
+     */
+    private function daily(
+        Kind $kind,
+        Days $days,
+        int $length,
+        Closure $request,
+        Closure $read,
+    ): DayAnswer|GarminProblem {
+        $token = $this->token();
+        if ($token instanceof GarminProblem) {
+            return $token;
+        }
+        $records = [];
+        $notUnderstood = 0;
+        $emptyDays = 0;
+        foreach ($days->spans($length) as $span) {
+            $answer = $this->ask($token, ...$request($span));
+            if ($answer instanceof GarminProblem) {
+                return $answer;
+            }
+            $given = $read($answer->body);
+            if ($given === null) {
+                return self::somethingElse($kind);
+            }
+            $records = [...$given->records, ...$records];
+            $notUnderstood += $given->notUnderstood;
+            $emptyDays = $given->records === [] && $given->notUnderstood === 0 ? $emptyDays + $length : 0;
+            if ($emptyDays >= self::NOTHING_BEFORE_DAYS) {
+                break;
+            }
+        }
+
+        return new DayAnswer($records, $notUnderstood);
+    }
+
+    /** @param array<string, string> $query */
+    private function ask(string $token, string $path, array $query): Answered|GarminProblem
+    {
         try {
             $response = $this->http->request('GET', self::API . $path, [
-                'query' => ['includeAll' => 'true'],
+                'query' => $query,
                 'headers' => ['Authorization' => "Bearer $token", 'Accept' => 'application/json'],
                 'timeout' => 60,
             ]);
@@ -59,17 +161,29 @@ final class HttpGarmin implements Garmin
         if ($status === 401 || $status === 403) {
             $this->kept = null; // the next sync takes a new token
         }
+        if ($status === 204) {
+            return new Answered(null);
+        }
         if ($status !== 200) {
             return self::passes("Garmin answered HTTP $status");
         }
         try {
-            $readings = WeightAnswer::read(json_decode($body, true, 32, JSON_THROW_ON_ERROR));
+            return new Answered(json_decode($body, true, 32, JSON_THROW_ON_ERROR));
         } catch (JsonException) {
-            $readings = null;
+            return new Answered('no JSON');
         }
+    }
 
-        return $readings ?? new GarminProblem(
-            'Garmin answered something that is not about weight',
+    /** @return array<string, string> */
+    private static function range(Days $days): array
+    {
+        return ['startDate' => $days->from->asString(), 'endDate' => $days->to->asString()];
+    }
+
+    private static function somethingElse(Kind $kind): GarminProblem
+    {
+        return new GarminProblem(
+            "Garmin answered something that is not about {$kind->label()}",
             'If it keeps failing, Garmin changed its API: the health service needs a look.',
         );
     }

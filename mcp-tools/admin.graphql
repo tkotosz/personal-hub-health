@@ -17,13 +17,45 @@ query HealthWeightTrend($by: WeightTrendPeriod! = WEEK, $from: DateTime, $to: Da
   }
 }
 
+query HealthNights($first: Int = 20, $after: String, $from: String, $to: String)
+@mcpTool(name: "health_nights", description: "Lists the owner's nights, newest first: how long they slept, the phases, the score. Days such as 2026-12-21, the day of waking up. Page with `after` = the previous page's endCursor.") {
+  nights(first: $first, after: $after, from: $from, to: $to) {
+    nodes { id day bedtime wakeTime asleepMinutes napMinutes deepMinutes lightMinutes remMinutes awakeMinutes score averageHeartRate }
+    pageInfo { hasNextPage endCursor }
+    totalCount
+  }
+}
+
+query HealthSleepTrend($by: WeightTrendPeriod! = WEEK, $from: String, $to: String)
+@mcpTool(name: "health_sleep_trend", description: "The owner's sleep summed up by day, week or month: average, shortest, longest, phases, score.") {
+  sleepTrend(by: $by, from: $from, to: $to) {
+    startsOn count averageMinutes shortestMinutes longestMinutes deepMinutes lightMinutes remMinutes awakeMinutes score averageHeartRate
+  }
+}
+
+query HealthHeartDays($first: Int = 20, $after: String, $from: String, $to: String)
+@mcpTool(name: "health_heart_days", description: "Lists the owner's days, newest first, with the resting, lowest and highest heart rate and the heart rate variability of the night. Page with `after` = the previous page's endCursor.") {
+  heartDays(first: $first, after: $after, from: $from, to: $to) {
+    nodes { id day resting lowest highest hrv { lastNight weekly usualFrom usualTo status } }
+    pageInfo { hasNextPage endCursor }
+    totalCount
+  }
+}
+
+query HealthHeartTrend($by: WeightTrendPeriod! = WEEK, $from: String, $to: String)
+@mcpTool(name: "health_heart_trend", description: "The owner's resting heart rate and heart rate variability summed up by day, week or month.") {
+  heartTrend(by: $by, from: $from, to: $to) {
+    startsOn count averageResting lowestResting highestResting averageHrv
+  }
+}
+
 query HealthStatus
 @mcpTool(name: "health_status", description: "Whether following Garmin works: the last sync, and what is wrong.") {
   healthStatus { lastSyncAt lastSuccessAt failingSince problem { message whatToDo ownerMustAct } historyRead syncAsked }
 }
 
 mutation HealthSync($wholeHistory: Boolean = false)
-@mcpTool(name: "health_sync", description: "Asks Garmin for the weigh-ins again within seconds: the last 30 days, or the whole history.") {
+@mcpTool(name: "health_sync", description: "Asks Garmin for weight, sleep and heart rate again within seconds: the last 30 days, or the whole history.") {
   syncHealth(wholeHistory: $wholeHistory) {
     status { lastSyncAt syncAsked }
     userErrors { path code message }

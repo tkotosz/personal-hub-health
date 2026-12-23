@@ -2,15 +2,25 @@
 
 declare(strict_types=1);
 
+use App\Application\ListHeartDays\ReadModel\ListedHeartDays;
+use App\Application\ListNights\ReadModel\ListedNights;
 use App\Application\ListWeighIns\ReadModel\ListedWeighIns;
+use App\Application\ShowHeartTrend\ReadModel\HeartTrends;
+use App\Application\ShowSleepTrend\ReadModel\SleepTrends;
 use App\Application\ShowTrend\ReadModel\Trends;
 use App\Domain\Garmin;
+use App\Domain\HeartDays;
+use App\Domain\HrvNights;
+use App\Domain\Nights;
 use App\Domain\Notices;
 use App\Domain\SyncState;
 use App\Domain\WeighIns;
 use App\Infrastructure\Events\CorrelationIdExtension;
 use App\Infrastructure\Garmin\HttpGarmin;
 use App\Infrastructure\Postgres\Connection;
+use App\Infrastructure\Postgres\PostgresHeartDays;
+use App\Infrastructure\Postgres\PostgresHrvNights;
+use App\Infrastructure\Postgres\PostgresNights;
 use App\Infrastructure\Postgres\PostgresNotices;
 use App\Infrastructure\Postgres\PostgresSyncState;
 use App\Infrastructure\Postgres\PostgresWeighIns;
@@ -65,11 +75,18 @@ return [
         $required($c, 'MESSAGE_BROKER_URL'),
     ),
 
-    // the weigh-ins and the sync's status, kept and read in PostgreSQL; the owner told of a problem through
-    // the notifier (an event in the outbox)
+    // what is followed in Garmin and the sync's status, kept and read in PostgreSQL; the owner told of a
+    // problem through the notifier (an event in the outbox)
     WeighIns::class => PostgresWeighIns::class,
     ListedWeighIns::class => PostgresWeighIns::class,
     Trends::class => PostgresWeighIns::class,
+    Nights::class => PostgresNights::class,
+    ListedNights::class => PostgresNights::class,
+    SleepTrends::class => PostgresNights::class,
+    HeartDays::class => PostgresHeartDays::class,
+    ListedHeartDays::class => PostgresHeartDays::class,
+    HeartTrends::class => PostgresHeartDays::class,
+    HrvNights::class => PostgresHrvNights::class,
     SyncState::class => PostgresSyncState::class,
     Notices::class => PostgresNotices::class,
 

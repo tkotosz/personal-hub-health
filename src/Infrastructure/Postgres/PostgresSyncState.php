@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Postgres;
 
 use App\Domain\GarminProblem;
+use App\Domain\Kind;
 use App\Domain\SyncState;
 use App\Domain\SyncStatus;
 use DateTimeImmutable;
@@ -24,6 +25,7 @@ final readonly class PostgresSyncState implements SyncState
         $row = $this->run(
             'SELECT ' . Times::column('last_sync_at') . ', ' . Times::column('last_success_at') . ', '
             . Times::column('failing_since') . ', problem, what_to_do, owner_must_act, history_read,'
+            . ' sleep_history_read, heart_rate_history_read, hrv_history_read,'
             . ' asked_at IS NOT NULL AS asked, history_asked FROM sync_state',
             [],
         );
@@ -37,7 +39,10 @@ final readonly class PostgresSyncState implements SyncState
             is_string($problem)
                 ? new GarminProblem($problem, is_string($whatToDo) ? $whatToDo : '', $row['owner_must_act'] === true)
                 : null,
-            ($row['history_read'] ?? null) === true,
+            array_values(array_filter(
+                Kind::cases(),
+                static fn (Kind $kind): bool => ($row[self::history($kind)] ?? null) === true,
+            )),
             ($row['asked'] ?? null) === true,
             ($row['history_asked'] ?? null) === true,
         );
@@ -48,7 +53,9 @@ final readonly class PostgresSyncState implements SyncState
         $this->run(
             'UPDATE sync_state SET last_sync_at = :sync, last_success_at = :success, failing_since = :since,'
             . ' problem = :problem, what_to_do = :whatToDo, owner_must_act = CAST(:ownerMustAct AS boolean),'
-            . ' history_read = CAST(:historyRead AS boolean),'
+            . ' history_read = CAST(:weightRead AS boolean), sleep_history_read = CAST(:sleepRead AS boolean),'
+            . ' heart_rate_history_read = CAST(:heartRateRead AS boolean),'
+            . ' hrv_history_read = CAST(:hrvRead AS boolean),'
             . ' history_asked = history_asked AND asked_at > CAST(:started AS timestamptz),'
             . ' asked_at = CASE WHEN asked_at > CAST(:started2 AS timestamptz) THEN asked_at END',
             [
@@ -58,7 +65,10 @@ final readonly class PostgresSyncState implements SyncState
                 'problem' => $status->problem?->message,
                 'whatToDo' => $status->problem?->whatToDo,
                 'ownerMustAct' => $status->problem?->ownerMustAct === true ? 'true' : 'false',
-                'historyRead' => $status->historyRead ? 'true' : 'false',
+                'weightRead' => $status->hasHistoryOf(Kind::Weight) ? 'true' : 'false',
+                'sleepRead' => $status->hasHistoryOf(Kind::Sleep) ? 'true' : 'false',
+                'heartRateRead' => $status->hasHistoryOf(Kind::HeartRate) ? 'true' : 'false',
+                'hrvRead' => $status->hasHistoryOf(Kind::Hrv) ? 'true' : 'false',
                 'started' => Times::write($startedAt),
                 'started2' => Times::write($startedAt),
             ],
@@ -71,6 +81,17 @@ final readonly class PostgresSyncState implements SyncState
             'UPDATE sync_state SET asked_at = :at, history_asked = history_asked OR CAST(:history AS boolean)',
             ['at' => Times::write($at), 'history' => $wholeHistory ? 'true' : 'false'],
         );
+    }
+
+    /** The column that says whether the kind's history came in. */
+    private static function history(Kind $kind): string
+    {
+        return match ($kind) {
+            Kind::Weight => 'history_read',
+            Kind::Sleep => 'sleep_history_read',
+            Kind::HeartRate => 'heart_rate_history_read',
+            Kind::Hrv => 'hrv_history_read',
+        };
     }
 
     /**

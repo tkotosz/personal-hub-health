@@ -1,24 +1,27 @@
 # health
 
 A [personal-hub](https://github.com/tkotosz/personal-hub) service: the owner's weight and body
-composition, as measured by a scale that reports to Garmin Connect. It keeps every measurement,
-follows Garmin's corrections, and answers with the measurements themselves or with their course by
+composition, sleep, heart rate and heart rate variability, as Garmin Connect has them. It keeps every
+record, follows Garmin's corrections, and answers with the records themselves or with their course by
 day, week or month.
 
 It is built with the [Turnout](https://turnout.readthedocs.io/) framework and meets the platform's
 service contract (personal-hub `docs/architecture.md`, section 7).
 
 - **Admin GraphQL** at `/graphql/admin`: a Federation v2 subgraph (`schema/admin.graphql`): the
-  measurements, the trend, how the sync stands, and asking for a sync.
+  weigh-ins, the nights, the heart rates of the days, the trend of each, how the sync stands, and asking
+  for a sync.
 - **Tools** at `/mcp-tools/admin.graphql`: `health_weigh_ins`, `health_weight_trend`,
-  `health_status`, `health_sync`.
+  `health_nights`, `health_sleep_trend`, `health_heart_days`, `health_heart_trend`, `health_status`,
+  `health_sync`.
 - **Events** as CloudEvents: `health.weight.recorded`, `health.weight.changed` and
-  `health.weight.removed`, each with only the measurement's `id`; `health.notification.requested`
+  `health.weight.removed`, and `health.night.recorded` for a new night, each with only the record's
+  `id` (a night's is its day); `health.notification.requested`
   when the owner has to do something for the sync to go on. The service consumes none.
 - `GET /health`, `GET /metrics` (Prometheus text, `health_…`), `GET /connections.yaml` (which
   outside account it uses).
 - **Logs** as JSON lines, **traces** through OpenTelemetry, **failed runs** kept to replay (below).
-  A log line has counts, never a weight.
+  A log line has counts, never a measurement.
 
 ## The sync
 
@@ -32,12 +35,20 @@ keeps and gives out (the connection `garmin`, granted to `health`).
   understand: a changed format must not look like a deleted history.
 - `syncHealth` (the tool `health_sync`) asks for one at once, of the whole history when wanted: a
   change older than 30 days is only found that way.
+- Weight, sleep, heart rate and heart rate variability are asked for one after another, each with a
+  history of its own: one that Garmin has trouble with leaves the others alone, and the problem names it.
 - After a problem it tries again every 15 minutes. `healthStatus` says what is wrong and what to do.
   The owner gets one notification for each time it starts failing, and only when it is something
   they have to do, such as a missing grant or a refused key.
 
 A measurement is known by its time: Garmin gives it no id. Weights are kept in grams and answered in
 kilograms. A scale may give only the weight; the other values are empty then.
+
+Of nights and heart rates there is one a day. A night belongs to the day of waking up where the owner
+was, and so does its heart rate variability. Garmin gives them again with better values later: the last
+answer is kept. One that is gone from Garmin is removed only within the last 30 days, because Garmin may
+drop what is old. Today's heart rate is as far as it has come, and stays out of the trend until
+tomorrow. The heart rate through the day is not kept: Garmin has it for some months only.
 
 ## Working on it
 

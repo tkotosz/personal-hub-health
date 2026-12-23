@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain;
 
 use DateTimeImmutable;
+use Safe\DateTimeImmutable as SafeDateTimeImmutable;
 
 use function Safe\preg_match;
 
@@ -29,6 +30,12 @@ final readonly class Day
     public static function of(DateTimeImmutable $time): self
     {
         return new self($time->format('Y-m-d'));
+    }
+
+    /** So many days later, or earlier when negative. */
+    public function plus(int $days): self
+    {
+        return self::of(new SafeDateTimeImmutable($this->day)->modify(sprintf('%+d days', $days)));
     }
 
     public function asString(): string

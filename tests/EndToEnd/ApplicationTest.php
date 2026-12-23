@@ -29,6 +29,8 @@ final class ApplicationTest extends TestCase
         self::assertSame(['status' => 'ok', 'checks' => ['database' => 'ok']], Responses::json($health));
         self::assertStringContainsString("health_outbox_pending 0\n", $metrics);
         self::assertStringContainsString("health_weigh_ins 0\n", $metrics);
+        self::assertStringContainsString("health_nights 0\n", $metrics);
+        self::assertStringContainsString("health_heart_days 0\n", $metrics);
         self::assertStringContainsString("health_sync_failing 0\n", $metrics);
         self::assertStringContainsString('@mcpTool(name: "health_weigh_ins"', (string) $tools->getBody());
         self::assertNotSame('', $health->getHeaderLine('x-correlation-id'), 'the middleware ran');

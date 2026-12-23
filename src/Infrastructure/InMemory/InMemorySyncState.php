@@ -29,7 +29,7 @@ final class InMemorySyncState implements SyncState
             $kept->lastSuccessAt,
             $kept->failingSince,
             $kept->problem,
-            $kept->historyRead,
+            $kept->historiesRead,
             $this->askedAt !== null,
             $this->historyAsked,
         );

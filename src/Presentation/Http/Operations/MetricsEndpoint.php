@@ -17,8 +17,8 @@ use Turnout\Pipeline\Pipeline;
 /**
  * GET /metrics (personal-hub contract): Prometheus text, metric names `health_…`, read from the
  * database at each scrape: the events waiting in the outbox (an outbox that does not drain means
- * the worker or the broker is down; the platform's alert reads it), the weigh-ins kept, and whether
- * following Garmin fails.
+ * the worker or the broker is down; the platform's alert reads it), the weigh-ins, nights and days
+ * kept, and whether following Garmin fails.
  */
 final readonly class MetricsEndpoint
 {
@@ -45,13 +45,19 @@ final readonly class MetricsEndpoint
             '# HELP health_weigh_ins Weigh-ins kept.',
             '# TYPE health_weigh_ins gauge',
             'health_weigh_ins ' . $this->count('weigh_ins'),
+            '# HELP health_nights Nights kept.',
+            '# TYPE health_nights gauge',
+            'health_nights ' . $this->count('nights'),
+            '# HELP health_heart_days Days kept with their heart rate.',
+            '# TYPE health_heart_days gauge',
+            'health_heart_days ' . $this->count('heart_days'),
             '# HELP health_sync_failing Whether the last sync with Garmin failed (1) or not (0).',
             '# TYPE health_sync_failing gauge',
             'health_sync_failing ' . $this->count('sync_state WHERE problem IS NOT NULL'),
         ]) . "\n";
     }
 
-    /** @param 'outbox'|'weigh_ins'|'sync_state WHERE problem IS NOT NULL' $table */
+    /** @param 'outbox'|'weigh_ins'|'nights'|'heart_days'|'sync_state WHERE problem IS NOT NULL' $table */
     private function count(string $table): int
     {
         $count = $this->pdo->query("SELECT COUNT(*) FROM $table");

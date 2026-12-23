@@ -30,6 +30,20 @@ final readonly class Days
         return new self(Day::of($now->setDate(2000, 1, 1)), Day::of($now->modify('+1 day')));
     }
 
+    /**
+     * The same days in spans of at most so many, the newest first: how a history is read that is not given at once.
+     *
+     * @param positive-int $length
+     * @return iterable<self>
+     */
+    public function spans(int $length): iterable
+    {
+        for ($to = $this->to; !$to->isBefore($this->from); $to = $from->plus(-1)) {
+            $from = $to->plus(1 - $length);
+            yield new self($from->isBefore($this->from) ? $this->from : $from, $to);
+        }
+    }
+
     public function include(Day $day): bool
     {
         return !$day->isBefore($this->from) && !$this->to->isBefore($day);
