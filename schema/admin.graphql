@@ -1,0 +1,95 @@
+extend schema @link(url: "https://specs.apollo.dev/federation/v2.3", import: ["@shareable"])
+
+"Point in time, UTC, ISO 8601 with milliseconds."
+scalar DateTime
+
+"One time on the scale, from Garmin. What the scale did not measure is null; a weight entered by hand has only the weight."
+type WeighIn {
+  id: ID!
+  measuredAt: DateTime!
+  "The day where the owner was, such as 2026-12-21."
+  day: String!
+  weightKilograms: Float!
+  bmi: Float
+  bodyFatPercent: Float
+  bodyWaterPercent: Float
+  muscleMassKilograms: Float
+  boneMassKilograms: Float
+}
+
+type WeighInConnection {
+  nodes: [WeighIn!]!
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type PageInfo @shareable {
+  hasNextPage: Boolean!
+  endCursor: String
+}
+
+type UserError @shareable {
+  path: [String!]
+  code: String!
+  message: String!
+}
+
+enum WeightTrendPeriod {
+  DAY
+  "From Monday."
+  WEEK
+  MONTH
+}
+
+"A day, a week or a month with a weigh-in in it."
+type WeightTrendPoint {
+  "The period's first day, such as 2026-12-21."
+  startsOn: String!
+  "How many weigh-ins it has."
+  count: Int!
+  averageKilograms: Float!
+  lowestKilograms: Float!
+  highestKilograms: Float!
+  "The average of the weigh-ins that have it."
+  bodyFatPercent: Float
+  "The average of the weigh-ins that have it."
+  muscleMassKilograms: Float
+}
+
+"Why Garmin gave nothing the last time."
+type HealthSyncProblem {
+  message: String!
+  whatToDo: String!
+  "Only the owner can solve it (such as granting the Garmin connection); otherwise it may pass by itself."
+  ownerMustAct: Boolean!
+}
+
+"How following Garmin goes."
+type HealthStatus {
+  lastSyncAt: DateTime
+  lastSuccessAt: DateTime
+  failingSince: DateTime
+  problem: HealthSyncProblem
+  "Whether everything Garmin has came in once."
+  historyRead: Boolean!
+  "A sync was asked for and has not run yet."
+  syncAsked: Boolean!
+}
+
+type SyncHealthPayload {
+  status: HealthStatus
+  userErrors: [UserError!]!
+}
+
+type Query {
+  "Newest first; `from` a time, `to` before another."
+  weighIns(first: Int = 20, after: String, from: DateTime, to: DateTime): WeighInConnection!
+  "The weight summed up, oldest first; a period without a weigh-in is left out. `from` a time, `to` before another."
+  weightTrend(by: WeightTrendPeriod! = WEEK, from: DateTime, to: DateTime): [WeightTrendPoint!]!
+  healthStatus: HealthStatus!
+}
+
+type Mutation {
+  "Asks Garmin again within seconds instead of within the hour: for the last 30 days, or for the whole history (which finds older weigh-ins corrected or deleted in Garmin)."
+  syncHealth(wholeHistory: Boolean = false): SyncHealthPayload!
+}

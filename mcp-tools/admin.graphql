@@ -1,0 +1,31 @@
+# The service's tools (personal-hub contract/mcp-tools.md): one named operation per tool; inputs come
+# from the variables, descriptions from the directive and the schema.
+
+query HealthWeighIns($first: Int = 20, $after: String, $from: DateTime, $to: DateTime)
+@mcpTool(name: "health_weigh_ins", description: "Lists the owner's weigh-ins, newest first: weight and body composition. Page with `after` = the previous page's endCursor.") {
+  weighIns(first: $first, after: $after, from: $from, to: $to) {
+    nodes { id measuredAt day weightKilograms bmi bodyFatPercent bodyWaterPercent muscleMassKilograms boneMassKilograms }
+    pageInfo { hasNextPage endCursor }
+    totalCount
+  }
+}
+
+query HealthWeightTrend($by: WeightTrendPeriod! = WEEK, $from: DateTime, $to: DateTime)
+@mcpTool(name: "health_weight_trend", description: "The owner's weight summed up by day, week or month: average, lowest, highest, body fat, muscle.") {
+  weightTrend(by: $by, from: $from, to: $to) {
+    startsOn count averageKilograms lowestKilograms highestKilograms bodyFatPercent muscleMassKilograms
+  }
+}
+
+query HealthStatus
+@mcpTool(name: "health_status", description: "Whether following Garmin works: the last sync, and what is wrong.") {
+  healthStatus { lastSyncAt lastSuccessAt failingSince problem { message whatToDo ownerMustAct } historyRead syncAsked }
+}
+
+mutation HealthSync($wholeHistory: Boolean = false)
+@mcpTool(name: "health_sync", description: "Asks Garmin for the weigh-ins again within seconds: the last 30 days, or the whole history.") {
+  syncHealth(wholeHistory: $wholeHistory) {
+    status { lastSyncAt syncAsked }
+    userErrors { path code message }
+  }
+}

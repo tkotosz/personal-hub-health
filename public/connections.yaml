@@ -1,0 +1,4 @@
+# What health needs of personal-hub's connections service (its contract/connections.md): the owner's Garmin
+# Personal API key. activities defines the provider: the one connection is granted to both.
+uses:
+  garmin: {}

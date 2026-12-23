@@ -1,0 +1,246 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\Infrastructure\Garmin;
+
+use App\Domain\BodyComposition;
+use App\Domain\Days;
+use App\Domain\GarminProblem;
+use App\Domain\Readings;
+use App\Infrastructure\Garmin\HttpGarmin;
+use App\Tests\Support\Made;
+use App\Tests\Support\TestClock;
+use PersonalHub\Sdk\Connections\Connections;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use Safe\DateTimeImmutable;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\MockResponse;
+
+use function Safe\json_encode;
+
+/** The Garmin client on a stand-in HTTP client playing connections and Garmin. The measurements are made up. */
+final class HttpGarminTest extends TestCase
+{
+    private TestClock $clock;
+
+    /** @var list<string> `METHOD url` of each request */
+    private array $requests = [];
+
+    /** @var list<string> the authorization sent with each */
+    private array $authorizations = [];
+
+    protected function setUp(): void
+    {
+        $this->clock = new TestClock();
+    }
+
+    public function testMeasurementsBecomeReadings(): void
+    {
+        $answer = $this->garmin([self::weight([self::metric([
+            'timestampGMT' => 1797229800250,
+            'calendarDate' => '2026-12-14',
+            'weight' => 80100.0,
+            'bmi' => 25.200000762939453,
+            'bodyFat' => 21.35,
+            'bodyWater' => 56.0,
+            'muscleMass' => 33210,
+            'boneMass' => 3400,
+        ]), self::metric(['timestampGMT' => 1797316200000, 'calendarDate' => '2026-12-15', 'weight' => 80300.0])])])
+            ->readings($this->days());
+
+        self::assertInstanceOf(Readings::class, $answer);
+        self::assertSame(0, $answer->notUnderstood);
+        self::assertCount(2, $answer->readings);
+        self::assertTrue($answer->readings[0]->equals(Made::reading(
+            '2026-12-14T06:30:00.250Z',
+            80100,
+            new BodyComposition(25.2, 21.35, 56.0, 33210, 3400),
+        )));
+        self::assertTrue($answer->readings[1]->equals(Made::reading('2026-12-15T06:30:00Z', 80300)));
+        self::assertSame([
+            'GET http://connections:8080/connections/garmin/credential',
+            'POST https://personal.connectapi.garmin.com/personalapitoken-service/personal-api/personal-api-key/token',
+            'GET https://personal.connectapi.garmin.com/weight-service/weight/range/2026-11-16/2026-12-17'
+                . '?includeAll=true',
+        ], $this->requests);
+        self::assertSame(
+            ['Bearer service-token', 'ApiKey made-up-key', 'Bearer made-up-token'],
+            $this->authorizations,
+        );
+    }
+
+    public function testATokenIsUsedForHalfADay(): void
+    {
+        $garmin = $this->garmin([self::weight([]), self::weight([]), self::weight([])]);
+
+        $garmin->readings($this->days());
+        $this->clock->pass(43_199);
+        $garmin->readings($this->days());
+        $before = count($this->tokensAskedFor());
+        $this->clock->pass(1);
+        $garmin->readings($this->days());
+
+        self::assertSame([1, 2], [$before, count($this->tokensAskedFor())]);
+    }
+
+    public function testARefusedTokenIsNotUsedAgain(): void
+    {
+        $garmin = $this->garmin([new MockResponse('', ['http_code' => 401]), self::weight([])]);
+
+        $refused = $garmin->readings($this->days());
+        $after = $garmin->readings($this->days());
+
+        self::assertInstanceOf(GarminProblem::class, $refused);
+        self::assertFalse($refused->ownerMustAct, 'a new token may do');
+        self::assertInstanceOf(Readings::class, $after);
+        self::assertCount(2, $this->tokensAskedFor());
+    }
+
+    public function testWhatIsNotUnderstoodIsCounted(): void
+    {
+        $good = self::metric(['timestampGMT' => 1797229800000, 'calendarDate' => '2026-12-14', 'weight' => 80100.0]);
+
+        $answer = $this->garmin([self::weight([
+            $good,
+            [...$good, 'weight' => null],
+            [...$good, 'weight' => 0.0],
+            [...$good, 'timestampGMT' => null],
+            [...$good, 'calendarDate' => '2026-02-30'],
+        ])])->readings($this->days());
+
+        self::assertInstanceOf(Readings::class, $answer);
+        self::assertCount(1, $answer->readings);
+        self::assertSame(4, $answer->notUnderstood);
+    }
+
+    public function testNoWeighInsIsAnAnswer(): void
+    {
+        $answer = $this->garmin([self::weight([])])->readings($this->days());
+
+        self::assertEquals(new Readings([]), $answer);
+    }
+
+    /** @return iterable<string, array{MockResponse, bool}> what connections or the key's exchange answers, whether the owner must act */
+    public static function refusals(): iterable
+    {
+        yield 'not granted' => [new MockResponse('{"error": "not_granted"}', ['http_code' => 409]), true];
+        yield 'connections is down' => [new MockResponse('{}', ['http_code' => 503]), false];
+    }
+
+    #[DataProvider('refusals')]
+    public function testWithoutAKeyGarminIsNotAsked(MockResponse $connections, bool $ownerMustAct): void
+    {
+        $answer = $this->garmin([], $connections)->readings($this->days());
+
+        self::assertInstanceOf(GarminProblem::class, $answer);
+        self::assertSame($ownerMustAct, $answer->ownerMustAct);
+        self::assertCount(1, $this->requests);
+    }
+
+    public function testARefusedKeyIsTheOwnersToSolve(): void
+    {
+        $answer = $this->garmin([], null, new MockResponse('', ['http_code' => 401]))->readings($this->days());
+
+        self::assertInstanceOf(GarminProblem::class, $answer);
+        self::assertTrue($answer->ownerMustAct);
+        self::assertStringNotContainsString('made-up-key', $answer->message . $answer->whatToDo);
+    }
+
+    /** @return iterable<string, array{MockResponse}> */
+    public static function oddAnswers(): iterable
+    {
+        yield 'too many requests' => [new MockResponse('', ['http_code' => 429])];
+        yield 'no answer' => [new MockResponse('', ['error' => 'connection reset'])];
+        yield 'no JSON' => [new MockResponse('<html>')];
+        yield 'something else' => [new MockResponse('{"weights": []}')];
+    }
+
+    #[DataProvider('oddAnswers')]
+    public function testAnOddAnswerIsAProblemThatMayPass(MockResponse $odd): void
+    {
+        $answer = $this->garmin([$odd])->readings($this->days());
+
+        self::assertInstanceOf(GarminProblem::class, $answer);
+        self::assertFalse($answer->ownerMustAct);
+    }
+
+    /** @param list<MockResponse> $weights Garmin's answers about weight, one after another */
+    private function garmin(
+        array $weights,
+        ?MockResponse $connections = null,
+        ?MockResponse $token = null,
+    ): HttpGarmin {
+        /** @param array<string, mixed> $options */
+        $answer = function (
+            string $method,
+            string $url,
+            array $options
+        ) use (
+            &$weights,
+            $connections,
+            $token,
+        ): MockResponse {
+            $this->requests[] = "$method $url";
+            $headers = $options['normalized_headers'] ?? null;
+            $sent = is_array($headers) && is_array($headers['authorization'] ?? null) ? $headers['authorization'] : [];
+            $this->authorizations[] = is_string($sent[0] ?? null) ? substr($sent[0], strlen('Authorization: ')) : '';
+
+            return match (true) {
+                str_contains($url, '/connections/garmin/credential') => $connections ?? new MockResponse(
+                    json_encode(['kind' => 'fields', 'fields' => ['key' => 'made-up-key']]),
+                ),
+                str_ends_with($url, '/token') => $token ?? new MockResponse("made-up-token\n"),
+                default => array_shift($weights) ?? new MockResponse('', ['http_code' => 500]),
+            };
+        };
+        $http = new MockHttpClient($answer);
+
+        return new HttpGarmin(
+            $http,
+            new Connections($http, 'service-token', $this->clock, 'http://connections:8080'),
+            $this->clock,
+        );
+    }
+
+    private function days(): Days
+    {
+        return Days::recent(new DateTimeImmutable('2026-12-16T08:00:00Z'));
+    }
+
+    /** @return list<string> */
+    private function tokensAskedFor(): array
+    {
+        return array_values(array_filter($this->requests, static fn (string $r): bool => str_ends_with($r, '/token')));
+    }
+
+    /** @param list<array<string, mixed>> $metrics */
+    private static function weight(array $metrics): MockResponse
+    {
+        return new MockResponse(json_encode([
+            'dailyWeightSummaries' => array_map(
+                static fn (array $metric): array => ['allWeightMetrics' => [$metric]],
+                $metrics,
+            ),
+            'totalAverage' => ['weight' => null],
+        ]));
+    }
+
+    /**
+     * @param array<string, mixed> $values
+     * @return array<string, mixed>
+     */
+    private static function metric(array $values): array
+    {
+        return [
+            'bmi' => null,
+            'bodyFat' => null,
+            'bodyWater' => null,
+            'muscleMass' => null,
+            'boneMass' => null,
+            'visceralFat' => null,
+            ...$values,
+        ];
+    }
+}

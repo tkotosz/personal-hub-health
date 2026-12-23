@@ -1,0 +1,11 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain;
+
+/** The owner's Garmin account, only read. A problem out there is an answer, not an exception. */
+interface Garmin
+{
+    public function readings(Days $days): Readings|GarminProblem;
+}
