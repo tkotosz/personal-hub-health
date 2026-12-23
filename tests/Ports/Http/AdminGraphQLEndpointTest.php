@@ -315,14 +315,11 @@ final class AdminGraphQLEndpointTest extends TestCase
 
         self::assertEquals(new BurnedQuery(Made::day('2026-12-14'), Made::day('2026-12-15')), $burned->received());
         self::assertSame(
-            ['data' => ['burnedDays' => [[
-            'day' => '2026-12-14',
-            'total' => 2600,
-            'resting' => 2100,
-            'active' => 500,
-            'usual' => 2450,
-            ], ['day' => '2026-12-15', 'total' => null, 'resting' => null, 'active' => null, 'usual' => null]]]],
-            Responses::json($answer)
+            ['data' => ['burnedDays' => [
+                ['day' => '2026-12-14', 'total' => 2600, 'resting' => 2100, 'active' => 500, 'usual' => 2450],
+                ['day' => '2026-12-15', 'total' => null, 'resting' => null, 'active' => null, 'usual' => null],
+            ]]],
+            Responses::json($answer),
         );
     }
 
