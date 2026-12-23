@@ -38,7 +38,7 @@ final class FollowGarminTest extends TestCase
         $kinds = $this->sync();
 
         self::assertSame([Kind::Weight], $this->garmin->askedFor);
-        self::assertCount(4, $kinds);
+        self::assertCount(count(Kind::cases()), $kinds);
         self::assertSame($this->garmin->problem, $kinds[3]->problem);
         self::assertSame('Refused', $this->container->get(InMemorySyncState::class)->status()->problem?->message);
     }
@@ -52,7 +52,7 @@ final class FollowGarminTest extends TestCase
         $status = $this->container->get(InMemorySyncState::class)->status();
 
         self::assertSame(
-            'Refused (for: weight, heart rate, heart rate variability)',
+            'Refused (for: weight, heart rate, heart rate variability, calories burned)',
             $status->problem?->message,
         );
         self::assertCount(1, $this->container->get(InMemoryNotices::class)->told);

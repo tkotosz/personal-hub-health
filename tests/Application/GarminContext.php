@@ -85,6 +85,20 @@ final class GarminContext implements Context
         $this->garmin->heartDays[$day] = Made::heartDay($day, $resting);
     }
 
+    #[Given('Garmin has :total calories burned on :day, :active of them by moving')]
+    public function garminHasCaloriesBurned(int $total, string $day, int $active): void
+    {
+        $this->garmin->burnedDays[$day] = Made::burnedDay($day, $total, $active);
+    }
+
+    #[Given('Garmin has :total calories burned on each day from :from through :through')]
+    public function garminHasCaloriesBurnedOnEachDay(int $total, string $from, string $through): void
+    {
+        for ($day = Made::day($from); !Made::day($through)->isBefore($day); $day = $day->plus(1)) {
+            $this->garminHasCaloriesBurned($total, $day->asString(), 400);
+        }
+    }
+
     #[Given('Garmin has trouble with sleep')]
     public function garminHasTroubleWithSleep(): void
     {

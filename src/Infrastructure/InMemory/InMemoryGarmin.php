@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\InMemory;
 
+use App\Domain\BurnedDay;
 use App\Domain\DayAnswer;
 use App\Domain\DayRecord;
 use App\Domain\Days;
@@ -27,6 +28,8 @@ final class InMemoryGarmin implements Garmin
     public array $heartDays = [];
     /** @var array<string, HrvNight> by day */
     public array $hrvNights = [];
+    /** @var array<string, BurnedDay> by day */
+    public array $burnedDays = [];
     public int $notUnderstood = 0;
     public ?GarminProblem $problem = null;
     /** @var array<string, GarminProblem> with one kind only, by the kind's value */
@@ -56,6 +59,11 @@ final class InMemoryGarmin implements Garmin
     public function hrvNights(Days $days): DayAnswer|GarminProblem
     {
         return $this->problemWith(Kind::Hrv) ?? self::answer($this->hrvNights, $days);
+    }
+
+    public function burnedDays(Days $days): DayAnswer|GarminProblem
+    {
+        return $this->problemWith(Kind::Calories) ?? self::answer($this->burnedDays, $days);
     }
 
     private function problemWith(Kind $kind): ?GarminProblem

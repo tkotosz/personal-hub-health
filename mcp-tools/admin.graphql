@@ -49,13 +49,18 @@ query HealthHeartTrend($by: WeightTrendPeriod! = WEEK, $from: String, $to: Strin
   }
 }
 
+query HealthBurnedDays($from: String!, $through: String!)
+@mcpTool(name: "health_burned_days", description: "The calories (kcal) the owner burned on each day from one through another (days such as 2026-12-21), and what they usually burned in a day in the four weeks before. Today's are as far as they have come.") {
+  burnedDays(from: $from, through: $through) { day total resting active usual }
+}
+
 query HealthStatus
 @mcpTool(name: "health_status", description: "Whether following Garmin works: the last sync, and what is wrong.") {
   healthStatus { lastSyncAt lastSuccessAt failingSince problem { message whatToDo ownerMustAct } historyRead syncAsked }
 }
 
 mutation HealthSync($wholeHistory: Boolean = false)
-@mcpTool(name: "health_sync", description: "Asks Garmin for weight, sleep and heart rate again within seconds: the last 30 days, or the whole history.") {
+@mcpTool(name: "health_sync", description: "Asks Garmin for weight, sleep, heart rate and calories again within seconds: the last 30 days, or the whole history.") {
   syncHealth(wholeHistory: $wholeHistory) {
     status { lastSyncAt syncAsked }
     userErrors { path code message }

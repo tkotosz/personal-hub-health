@@ -10,7 +10,7 @@ Feature: Follow Garmin
     - An older weigh-in is only looked at again when the owner asks for the whole history.
     - Nothing is removed when Garmin gives no weigh-in at all, or one that is not understood: then its
       answer may not be whole.
-    - Nights and heart rates are followed the same way, with two differences: only a new night is
+    - Nights, heart rates and calories burned are followed the same way, with two differences: only a new night is
       announced, and nothing older than 30 days is removed, as Garmin may drop what is old.
     - One kind that Garmin has trouble with leaves the others alone; the problem names it.
     - When Garmin gives nothing because of a problem, the weigh-ins stay as they are and the problem is

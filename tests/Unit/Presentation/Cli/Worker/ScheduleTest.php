@@ -45,6 +45,7 @@ final class ScheduleTest extends TestCase
             'info Garmin followed {"kind":"sleep","added":1,"changed":0,"removed":0}',
             'info Garmin followed {"kind":"heart_rate","added":0,"changed":0,"removed":0}',
             'info Garmin followed {"kind":"hrv","added":0,"changed":0,"removed":0}',
+            'info Garmin followed {"kind":"calories","added":0,"changed":0,"removed":0}',
         ], $this->lines);
     }
 
@@ -63,7 +64,7 @@ final class ScheduleTest extends TestCase
         $clock->pass(1);
         $schedule->look();
 
-        self::assertSame([4, 8], [$after14, count($garmin->askedFor)]);
+        self::assertSame([5, 10], [$after14, count($garmin->askedFor)]);
     }
 
     public function testAProblemOutThereIsAWarning(): void
@@ -73,7 +74,7 @@ final class ScheduleTest extends TestCase
 
         $this->schedule($container)->look();
 
-        self::assertCount(4, $this->lines);
+        self::assertCount(5, $this->lines);
         self::assertSame(
             'warning Garmin was not followed: {problem} {"kind":"sleep","problem":"No answer"}',
             $this->lines[1],

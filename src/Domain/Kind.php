@@ -11,6 +11,7 @@ enum Kind: string
     case Sleep = 'sleep';
     case HeartRate = 'heart_rate';
     case Hrv = 'hrv';
+    case Calories = 'calories';
 
     /** How the owner calls it. */
     public function label(): string
@@ -20,6 +21,7 @@ enum Kind: string
             self::Sleep => 'sleep',
             self::HeartRate => 'heart rate',
             self::Hrv => 'heart rate variability',
+            self::Calories => 'calories burned',
         };
     }
 }

@@ -100,6 +100,17 @@ final class HttpGarmin implements Garmin
         );
     }
 
+    public function burnedDays(Days $days): DayAnswer|GarminProblem
+    {
+        return $this->daily(
+            Kind::Calories,
+            $days,
+            self::DAILY_DAYS,
+            static fn (Days $span): array => ['/usersummary-service/v2/dailysummaries', self::range($span)],
+            BurnedAnswer::read(...),
+        );
+    }
+
     /**
      * What Garmin gives only for so many days at a time, asked for span by span from the newest, until about a
      * year in a row had nothing: the history starts after that. One span that fails fails the whole.

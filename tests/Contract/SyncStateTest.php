@@ -50,10 +50,11 @@ final class SyncStateTest extends TestCase
         $state->finish($failed, $at);
         self::assertEquals($failed, $state->status());
 
-        $partly = $failed->failed(new GarminProblem('No answer', 'Wait.'), $at, [Kind::Weight, Kind::Hrv]);
+        $cameIn = [Kind::Weight, Kind::Hrv, Kind::Calories];
+        $partly = $failed->failed(new GarminProblem('No answer', 'Wait.'), $at, $cameIn);
         $state->finish($partly, $at);
         self::assertEquals($partly, $state->status());
-        self::assertSame([Kind::Weight, Kind::Hrv], $state->status()->historiesRead);
+        self::assertSame($cameIn, $state->status()->historiesRead);
 
         $succeeded = $failed->succeeded($at->modify('+1 hour'));
         $state->finish($succeeded, $at->modify('+1 hour'));

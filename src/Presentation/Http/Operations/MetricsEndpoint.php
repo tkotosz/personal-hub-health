@@ -51,13 +51,16 @@ final readonly class MetricsEndpoint
             '# HELP health_heart_days Days kept with their heart rate.',
             '# TYPE health_heart_days gauge',
             'health_heart_days ' . $this->count('heart_days'),
+            '# HELP health_burned_days Days kept with the calories burned.',
+            '# TYPE health_burned_days gauge',
+            'health_burned_days ' . $this->count('burned_days'),
             '# HELP health_sync_failing Whether the last sync with Garmin failed (1) or not (0).',
             '# TYPE health_sync_failing gauge',
             'health_sync_failing ' . $this->count('sync_state WHERE problem IS NOT NULL'),
         ]) . "\n";
     }
 
-    /** @param 'outbox'|'weigh_ins'|'nights'|'heart_days'|'sync_state WHERE problem IS NOT NULL' $table */
+    /** @param 'outbox'|'weigh_ins'|'nights'|'heart_days'|'burned_days'|'sync_state WHERE problem IS NOT NULL' $table */
     private function count(string $table): int
     {
         $count = $this->pdo->query("SELECT COUNT(*) FROM $table");

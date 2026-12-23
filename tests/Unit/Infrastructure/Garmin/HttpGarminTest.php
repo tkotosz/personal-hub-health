@@ -280,6 +280,34 @@ final class HttpGarminTest extends TestCase
         );
     }
 
+    public function testDailySummariesBecomeCaloriesBurned(): void
+    {
+        $day = static fn (mixed $day, mixed $total, ?int $resting, ?int $active): array => [
+            'calendarDate' => $day,
+            'calories' => ['burnedResting' => $resting, 'burnedActive' => $active, 'burnedTotal' => $total],
+        ];
+        $answer = $this->garmin([self::json(['data' => [
+            $day('2026-12-14', 2500.0, 2100, 400),
+            $day('2026-12-15', 2100, 2100, null),
+            $day('2026-12-13', 420, null, 420),
+            $day('2026-12-12', null, null, null),
+            ['calendarDate' => '2026-12-11'],
+            $day('2026-12-10', null, 2100, 400),
+            $day('2026-12-09', 300, 2100, 400),
+            $day('soon', 2500, 2100, 400),
+            'a day',
+        ]])])->burnedDays($this->days());
+
+        self::assertEquals(new DayAnswer([
+            Made::burnedDay('2026-12-14', 2500, 400),
+            Made::burnedDay('2026-12-15', 2100, 0),
+        ], 4), $answer);
+        self::assertSame(
+            [self::API . '/usersummary-service/v2/dailysummaries?startDate=2026-11-16&endDate=2026-12-17'],
+            $this->asked(),
+        );
+    }
+
     public function testVariabilityIsRead(): void
     {
         $night = static fn (string $day, ?int $average, string $status): array => [
@@ -313,13 +341,14 @@ final class HttpGarminTest extends TestCase
 
     public function testAnotherShapeIsAProblemOfItsKind(): void
     {
-        $garmin = $this->garmin([self::json(['nights' => []]), self::json([]), self::json([])]);
+        $garmin = $this->garmin([self::json(['nights' => []]), self::json([]), self::json([]), self::json([])]);
 
         foreach (
             [
                 'sleep' => $garmin->nights($this->days()),
                 'heart rate' => $garmin->heartDays($this->days()),
                 'heart rate variability' => $garmin->hrvNights($this->days()),
+                'calories burned' => $garmin->burnedDays($this->days()),
             ] as $what => $answer
         ) {
             self::assertInstanceOf(GarminProblem::class, $answer);

@@ -13,7 +13,7 @@ use PDO;
 use RuntimeException;
 
 /**
- * A table with one row a day (`day`, its key), for one kind of record: what the three of them do alike.
+ * A table with one row a day (`day`, its key), for one kind of record: what they all do alike.
  *
  * @template T of DayRecord
  */
