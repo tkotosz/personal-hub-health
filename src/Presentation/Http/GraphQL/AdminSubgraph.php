@@ -13,6 +13,9 @@ use App\Application\ListNights\Data\NightsQuery;
 use App\Application\ListNights\ListNights;
 use App\Application\ListWeighIns\Data\WeighInsQuery;
 use App\Application\ListWeighIns\ListWeighIns;
+use App\Application\ShowBurned\Data\BurnedQuery;
+use App\Application\ShowBurned\ReadModel\BurnedOn;
+use App\Application\ShowBurned\ShowBurned;
 use App\Application\ShowHeartTrend\Data\HeartTrendQuery;
 use App\Application\ShowHeartTrend\ReadModel\HeartPeriod;
 use App\Application\ShowHeartTrend\ShowHeartTrend;
@@ -49,6 +52,9 @@ use function Safe\file_get_contents;
  */
 final class AdminSubgraph
 {
+    /** The most days of calories burned in one answer. */
+    private const int BURNED_DAYS = 400;
+
     private ?Subgraph $subgraph = null;
 
     public function __construct(private readonly Pipelines $pipelines)
@@ -66,6 +72,7 @@ final class AdminSubgraph
                 'Query.sleepTrend' => fn (mixed $root, array $args): array => $this->sleepTrend($args),
                 'Query.heartDays' => fn (mixed $root, array $args): array => $this->heartDays($args),
                 'Query.heartTrend' => fn (mixed $root, array $args): array => $this->heartTrend($args),
+                'Query.burnedDays' => fn (mixed $root, array $args): array => $this->burnedDays($args),
                 'Query.healthStatus' => fn (): array => $this->status(),
                 'Mutation.syncHealth' => fn (mixed $root, array $args): array => $this->sync($args),
             ],
@@ -188,6 +195,33 @@ final class AdminSubgraph
         }
 
         return array_map(self::heartPoint(...), $trend->periods);
+    }
+
+    /**
+     * @param array<string, mixed> $args
+     * @return list<array<string, mixed>>
+     */
+    private function burnedDays(array $args): array
+    {
+        [$from, $through] = [self::dayOf($args, 'from'), self::dayOf($args, 'through')];
+        if ($from === null || $through === null || $through->isBefore($from)) {
+            throw new UserError('`from` is a day (2026-12-21) and `through` the same day or a later one');
+        }
+        if ($from->plus(self::BURNED_DAYS)->isBefore($through->plus(1))) {
+            throw new UserError('At most ' . self::BURNED_DAYS . ' days at once');
+        }
+        $course = $this->pipelines->run(ShowBurned::class, new BurnedQuery($from, $through));
+        if ($course instanceof BrokenPipe) {
+            throw new RuntimeException('The calories burned could not be read', 0, $course->exception);
+        }
+
+        return array_map(static fn (BurnedOn $on): array => [
+            'day' => $on->day->asString(),
+            'total' => $on->burned?->total,
+            'resting' => $on->burned?->resting(),
+            'active' => $on->burned?->active,
+            'usual' => $on->usual === null ? null : (int) round($on->usual),
+        ], $course->days);
     }
 
     /** @return array<string, mixed> */

@@ -1,19 +1,19 @@
 # health
 
 A [personal-hub](https://github.com/tkotosz/personal-hub) service: the owner's weight and body
-composition, sleep, heart rate and heart rate variability, as Garmin Connect has them. It keeps every
-record, follows Garmin's corrections, and answers with the records themselves or with their course by
-day, week or month.
+composition, sleep, heart rate, heart rate variability and calories burned, as Garmin Connect has them.
+It keeps every record, follows Garmin's corrections, and answers with the records themselves or with
+their course by day, week or month.
 
 It is built with the [Turnout](https://turnout.readthedocs.io/) framework and meets the platform's
 service contract (personal-hub `docs/architecture.md`, section 7).
 
 - **Admin GraphQL** at `/graphql/admin`: a Federation v2 subgraph (`schema/admin.graphql`): the
-  weigh-ins, the nights, the heart rates of the days, the trend of each, how the sync stands, and asking
-  for a sync.
+  weigh-ins, the nights, the heart rates of the days, the trend of each, the calories burned, how the sync
+  stands, and asking for a sync.
 - **Tools** at `/mcp-tools/admin.graphql`: `health_weigh_ins`, `health_weight_trend`,
-  `health_nights`, `health_sleep_trend`, `health_heart_days`, `health_heart_trend`, `health_status`,
-  `health_sync`.
+  `health_nights`, `health_sleep_trend`, `health_heart_days`, `health_heart_trend`,
+  `health_burned_days`, `health_status`, `health_sync`.
 - **Events** as CloudEvents: `health.weight.recorded`, `health.weight.changed` and
   `health.weight.removed`, and `health.night.recorded` for a new night, each with only the record's
   `id` (a night's is its day); `health.notification.requested`
@@ -35,7 +35,7 @@ keeps and gives out (the connection `garmin`, granted to `health`).
   understand: a changed format must not look like a deleted history.
 - `syncHealth` (the tool `health_sync`) asks for one at once, of the whole history when wanted: a
   change older than 30 days is only found that way.
-- Weight, sleep, heart rate and heart rate variability are asked for one after another, each with a
+- Weight, sleep, heart rate, heart rate variability and calories are asked for one after another, each with a
   history of its own: one that Garmin has trouble with leaves the others alone, and the problem names it.
 - After a problem it tries again every 15 minutes. `healthStatus` says what is wrong and what to do.
   The owner gets one notification for each time it starts failing, and only when it is something
@@ -44,11 +44,17 @@ keeps and gives out (the connection `garmin`, granted to `health`).
 A measurement is known by its time: Garmin gives it no id. Weights are kept in grams and answered in
 kilograms. A scale may give only the weight; the other values are empty then.
 
-Of nights and heart rates there is one a day. A night belongs to the day of waking up where the owner
+Of nights, heart rates and calories there is one a day. A night belongs to the day of waking up where the owner
 was, and so does its heart rate variability. Garmin gives them again with better values later: the last
 answer is kept. One that is gone from Garmin is removed only within the last 30 days, because Garmin may
 drop what is old. Today's heart rate is as far as it has come, and stays out of the trend until
 tomorrow. The heart rate through the day is not kept: Garmin has it for some months only.
+
+The calories burned are Garmin's own total of the day: at rest and by moving, activities included, so an
+activity's calories are never added to them. They grow through the day, each time the watch is read. Old
+days that have only the activities' calories are left out: their total is not the day's. `burnedDays` also
+says what is `usual`: the average of a day in the four full weeks before the day's week, which makes it
+the same from Monday to Sunday. It needs seven known days.
 
 ## Working on it
 

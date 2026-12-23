@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Support;
 
 use App\Domain\BodyComposition;
+use App\Domain\BurnedDay;
 use App\Domain\Day;
 use App\Domain\HeartDay;
 use App\Domain\HrvNight;
@@ -55,6 +56,11 @@ final readonly class Made
     public static function heartDay(string $day, ?int $resting, int $lowest = 45, int $highest = 150): HeartDay
     {
         return self::valid(HeartDay::from(self::day($day), $resting, $lowest, $highest));
+    }
+
+    public static function burnedDay(string $day, int $total, int $active = 300): BurnedDay
+    {
+        return self::valid(BurnedDay::from(self::day($day), $total, $active));
     }
 
     public static function hrvNight(string $day, int $lastNight, ?HrvStatus $status = null): HrvNight

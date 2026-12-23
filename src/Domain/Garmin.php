@@ -17,4 +17,7 @@ interface Garmin
 
     /** @return DayAnswer<HrvNight>|GarminProblem */
     public function hrvNights(Days $days): DayAnswer|GarminProblem;
+
+    /** @return DayAnswer<BurnedDay>|GarminProblem */
+    public function burnedDays(Days $days): DayAnswer|GarminProblem;
 }

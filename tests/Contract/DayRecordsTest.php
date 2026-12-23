@@ -16,6 +16,7 @@ use App\Application\ShowSleepTrend\Data\SleepTrendQuery;
 use App\Application\ShowSleepTrend\ReadModel\SleepPeriod;
 use App\Application\ShowSleepTrend\ReadModel\SleepTrends;
 use App\Application\ShowTrend\Data\PeriodLength;
+use App\Domain\BurnedDays;
 use App\Domain\DayChanges;
 use App\Domain\Days;
 use App\Domain\HeartDays;
@@ -24,9 +25,11 @@ use App\Domain\HrvStatus;
 use App\Domain\Night;
 use App\Domain\Nights;
 use App\Domain\SleepPhases;
+use App\Infrastructure\InMemory\InMemoryBurnedDays;
 use App\Infrastructure\InMemory\InMemoryHeartDays;
 use App\Infrastructure\InMemory\InMemoryHrvNights;
 use App\Infrastructure\InMemory\InMemoryNights;
+use App\Infrastructure\Postgres\PostgresBurnedDays;
 use App\Infrastructure\Postgres\PostgresHeartDays;
 use App\Infrastructure\Postgres\PostgresHrvNights;
 use App\Infrastructure\Postgres\PostgresNights;
@@ -43,7 +46,7 @@ use Safe\DateTimeImmutable;
 use Tkotosz\CloudEventsOutbox\EventRecorder;
 use Tkotosz\CloudEventsOutbox\Pdo\PdoOutbox;
 
-/** The same cases for the nights and the heart rates in memory and in PostgreSQL. */
+/** The same cases for the nights, the heart rates and the calories burned in memory and in PostgreSQL. */
 final class DayRecordsTest extends TestCase
 {
     private static ?PostgresSchema $schema = null;
@@ -217,6 +220,32 @@ final class DayRecordsTest extends TestCase
             new HeartPeriod(Made::day('2026-11-01'), 1, null, null, null, null),
             new HeartPeriod(Made::day('2026-12-01'), 2, 51.5, 50, 53, 57.5),
         ], $days->heartTrend(new HeartTrendQuery(PeriodLength::Month))->periods);
+    }
+
+    /** @return iterable<string, array{Closure(): BurnedDays}> */
+    public static function burned(): iterable
+    {
+        yield 'in memory' => [static fn (): InMemoryBurnedDays => new InMemoryBurnedDays()];
+        yield 'PostgreSQL' => [static function (): PostgresBurnedDays {
+            $pdo = self::postgres();
+
+            return new PostgresBurnedDays($pdo, new Transaction($pdo));
+        }];
+    }
+
+    /** @param Closure(): BurnedDays $store */
+    #[DataProvider('burned')]
+    public function testCaloriesBurnedAreKeptAndChanged(Closure $store): void
+    {
+        $days = $store();
+        $gone = Made::burnedDay('2026-12-13', 2400);
+        $still = Made::burnedDay('2026-12-14', 2600, 0);
+        $days->apply(new DayChanges([$still, Made::burnedDay('2026-12-15', 900, 50), $gone]), true);
+        $later = Made::burnedDay('2026-12-15', 2700, 650);
+
+        $days->apply(new DayChanges([], [$later], [$gone]), true);
+
+        self::assertEquals([$still, $later], $days->of(self::december()));
     }
 
     public function testOnlyANewNightHasAnEventAndOnlyWhenAnnounced(): void

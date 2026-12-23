@@ -1,4 +1,4 @@
-# health: the owner's weight, sleep and heart rate, from Garmin
+# health: the owner's weight, sleep, heart rate and calories burned, from Garmin
 
 See `README.md` for how it is laid out, run and checked. It meets personal-hub's service contract
 (its `docs/architecture.md`, section 7, and `contract/`); `make contract-verify` in
@@ -129,6 +129,9 @@ missing: harmless here):
 - Garmin gives at most 31 days of sleep at a time (60 is refused with HTTP 400), the daily summaries and
   the heart rate variability a year. A history is read span by span, from the newest, until a year in
   a row has nothing (`HttpGarmin::daily()`).
+- The daily summaries are asked for twice, for the heart rate and for the calories: each kind fails and
+  reads its history on its own. A summary without `burnedResting` has only the activities in its
+  `burnedTotal`, so it is no day's total and is left out (`BurnedAnswer`).
 - Garmin's Personal API is not for sale or documented for others: it can change. What is known of it
   is in `HttpGarmin`.
 

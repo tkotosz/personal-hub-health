@@ -8,6 +8,7 @@ use App\Application\ListWeighIns\ReadModel\ListedWeighIns;
 use App\Application\ShowHeartTrend\ReadModel\HeartTrends;
 use App\Application\ShowSleepTrend\ReadModel\SleepTrends;
 use App\Application\ShowTrend\ReadModel\Trends;
+use App\Domain\BurnedDays;
 use App\Domain\Garmin;
 use App\Domain\HeartDays;
 use App\Domain\HrvNights;
@@ -18,6 +19,7 @@ use App\Domain\WeighIns;
 use App\Infrastructure\Events\CorrelationIdExtension;
 use App\Infrastructure\Garmin\HttpGarmin;
 use App\Infrastructure\Postgres\Connection;
+use App\Infrastructure\Postgres\PostgresBurnedDays;
 use App\Infrastructure\Postgres\PostgresHeartDays;
 use App\Infrastructure\Postgres\PostgresHrvNights;
 use App\Infrastructure\Postgres\PostgresNights;
@@ -87,6 +89,7 @@ return [
     ListedHeartDays::class => PostgresHeartDays::class,
     HeartTrends::class => PostgresHeartDays::class,
     HrvNights::class => PostgresHrvNights::class,
+    BurnedDays::class => PostgresBurnedDays::class,
     SyncState::class => PostgresSyncState::class,
     Notices::class => PostgresNotices::class,
 

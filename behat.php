@@ -7,6 +7,7 @@ use App\Tests\Application\GarminContext;
 use App\Tests\Application\ListHeartDaysContext;
 use App\Tests\Application\ListNightsContext;
 use App\Tests\Application\ListWeighInsContext;
+use App\Tests\Application\ShowBurnedContext;
 use App\Tests\Application\ShowHeartTrendContext;
 use App\Tests\Application\ShowSleepTrendContext;
 use App\Tests\Application\ShowTrendContext;
@@ -36,6 +37,7 @@ return new Config()->withProfile(
             ShowSleepTrendContext::class,
             ListHeartDaysContext::class,
             ShowHeartTrendContext::class,
+            ShowBurnedContext::class,
         ),
     ),
 );

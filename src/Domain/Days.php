@@ -7,8 +7,8 @@ namespace App\Domain;
 use DateTimeImmutable;
 
 /**
- * The days Garmin is asked for, both ends included. They end tomorrow: the time is in UTC, and where
- * the owner is it may be the next day already.
+ * Days in a row, both ends included. Those Garmin is asked for end tomorrow: the time is in UTC, and where the
+ * owner is it may be the next day already.
  */
 final readonly class Days
 {
@@ -28,6 +28,11 @@ final readonly class Days
     public static function all(DateTimeImmutable $now): self
     {
         return new self(Day::of($now->setDate(2000, 1, 1)), Day::of($now->modify('+1 day')));
+    }
+
+    public static function between(Day $from, Day $to): self
+    {
+        return new self($from, $to);
     }
 
     /**

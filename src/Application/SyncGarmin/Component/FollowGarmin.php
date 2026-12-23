@@ -7,6 +7,7 @@ namespace App\Application\SyncGarmin\Component;
 use App\Application\SyncGarmin\Data\Followed;
 use App\Application\SyncGarmin\Data\KindFollowed;
 use App\Application\SyncGarmin\Data\Started;
+use App\Domain\BurnedDays;
 use App\Domain\Changes;
 use App\Domain\DayAnswer;
 use App\Domain\DayChanges;
@@ -35,6 +36,7 @@ final readonly class FollowGarmin
         private Nights $nights,
         private HeartDays $heartDays,
         private HrvNights $hrvNights,
+        private BurnedDays $burnedDays,
     ) {
     }
 
@@ -74,6 +76,14 @@ final readonly class FollowGarmin
                 $kind,
                 $this->hrvNights,
                 $this->garmin->hrvNights($days),
+                $days,
+                $recent,
+                $announce,
+            ),
+            Kind::Calories => $this->daily(
+                $kind,
+                $this->burnedDays,
+                $this->garmin->burnedDays($days),
                 $days,
                 $recent,
                 $announce,

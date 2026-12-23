@@ -10,7 +10,7 @@ use App\Domain\DayRecord;
 use App\Domain\Days;
 
 /**
- * One record a day in memory, for the tests: what the three kinds of them do alike.
+ * One record a day in memory, for the tests: what the kinds of them do alike.
  *
  * @template T of DayRecord
  */

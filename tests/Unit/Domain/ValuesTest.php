@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Domain;
 
+use App\Domain\BurnedDay;
 use App\Domain\Day;
 use App\Domain\Days;
 use App\Domain\HeartDay;
@@ -102,6 +103,44 @@ final class ValuesTest extends TestCase
         self::assertFalse($night->equals(Made::night('2026-12-15', 25800, $phases, 80, 51)));
         self::assertFalse($night->equals(Made::night('2026-12-15', 25800, $phases, 81, 52)));
         self::assertFalse($night->equals(Made::heartDay('2026-12-15', 51)));
+    }
+
+    /** @return iterable<string, array{int, int, bool}> total, by moving, whether that can be a day */
+    public static function burned(): iterable
+    {
+        yield 'a day without moving' => [1, 0, true];
+        yield 'all by moving' => [30_000, 30_000, true];
+        yield 'nothing' => [0, 0, false];
+        yield 'too much' => [30_001, 500, false];
+        yield 'more by moving than in all' => [2000, 2001, false];
+        yield 'less than nothing by moving' => [2000, -1, false];
+    }
+
+    #[DataProvider('burned')]
+    public function testCaloriesBurnedAreThoseOfADay(int $total, int $active, bool $isOne): void
+    {
+        $day = BurnedDay::from(Made::day('2026-12-15'), $total, $active);
+
+        self::assertSame($isOne, $day instanceof BurnedDay);
+    }
+
+    public function testCaloriesBurnedAreEqualWhenEverythingIs(): void
+    {
+        $day = Made::burnedDay('2026-12-15', 2500, 400);
+
+        self::assertSame(2100, $day->resting());
+        self::assertTrue($day->equals(Made::burnedDay('2026-12-15', 2500, 400)));
+        self::assertFalse($day->equals(Made::burnedDay('2026-12-14', 2500, 400)));
+        self::assertFalse($day->equals(Made::burnedDay('2026-12-15', 2501, 400)));
+        self::assertFalse($day->equals(Made::burnedDay('2026-12-15', 2500, 401)));
+        self::assertFalse($day->equals(Made::heartDay('2026-12-15', 51)));
+    }
+
+    public function testAWeekStartsOnMonday(): void
+    {
+        self::assertSame('2026-12-14', Made::day('2026-12-14')->monday()->asString());
+        self::assertSame('2026-12-14', Made::day('2026-12-20')->monday()->asString());
+        self::assertSame('2026-12-28', Made::day('2027-01-01')->monday()->asString());
     }
 
     public function testAHeartRateIsOneOfAPerson(): void

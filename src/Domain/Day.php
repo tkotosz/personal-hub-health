@@ -38,6 +38,12 @@ final readonly class Day
         return self::of(new SafeDateTimeImmutable($this->day)->modify(sprintf('%+d days', $days)));
     }
 
+    /** The Monday of its week. */
+    public function monday(): self
+    {
+        return $this->plus(1 - (int) new SafeDateTimeImmutable($this->day)->format('N'));
+    }
+
     public function asString(): string
     {
         return $this->day;

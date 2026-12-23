@@ -16,6 +16,10 @@ use App\Application\ListNights\ReadModel\NightPage;
 use App\Application\ListWeighIns\Data\WeighInsQuery;
 use App\Application\ListWeighIns\ListWeighIns;
 use App\Application\ListWeighIns\ReadModel\WeighInPage;
+use App\Application\ShowBurned\Data\BurnedQuery;
+use App\Application\ShowBurned\ReadModel\BurnedCourse;
+use App\Application\ShowBurned\ReadModel\BurnedOn;
+use App\Application\ShowBurned\ShowBurned;
 use App\Application\ShowHeartTrend\Data\HeartTrendQuery;
 use App\Application\ShowHeartTrend\ReadModel\HeartPeriod;
 use App\Application\ShowHeartTrend\ReadModel\HeartTrend;
@@ -298,9 +302,43 @@ final class AdminGraphQLEndpointTest extends TestCase
         ]]]], Responses::json($answer));
     }
 
+    public function testTheCaloriesBurned(): void
+    {
+        $burned = StandIn::giving(new BurnedCourse([
+            new BurnedOn(Made::day('2026-12-14'), Made::burnedDay('2026-12-14', 2600, 500), 2449.5),
+            new BurnedOn(Made::day('2026-12-15'), null, null),
+        ]));
+
+        $answer = self::send(self::query(
+            '{ burnedDays(from: "2026-12-14", through: "2026-12-15") { day total resting active usual } }',
+        ), [ShowBurned::class => $burned]);
+
+        self::assertEquals(new BurnedQuery(Made::day('2026-12-14'), Made::day('2026-12-15')), $burned->received());
+        self::assertSame(
+            ['data' => ['burnedDays' => [
+                ['day' => '2026-12-14', 'total' => 2600, 'resting' => 2100, 'active' => 500, 'usual' => 2450],
+                ['day' => '2026-12-15', 'total' => null, 'resting' => null, 'active' => null, 'usual' => null],
+            ]]],
+            Responses::json($answer),
+        );
+    }
+
+    public function testFourHundredDaysOfCaloriesAreGivenAtOnce(): void
+    {
+        $burned = StandIn::giving(new BurnedCourse([]));
+
+        $answer = self::send(self::query(
+            '{ burnedDays(from: "2025-11-16", through: "2026-12-20") { day } }',
+        ), [ShowBurned::class => $burned]);
+
+        self::assertSame(['data' => ['burnedDays' => []]], Responses::json($answer));
+    }
+
     /** @return iterable<string, array{string}> */
     public static function noDays(): iterable
     {
+        yield 'days in the wrong order' => ['{ burnedDays(from: "2026-12-15", through: "2026-12-14") { day } }'];
+        yield 'more than 400 days' => ['{ burnedDays(from: "2025-11-15", through: "2026-12-20") { day } }'];
         yield 'a day that is none' => ['{ nights(from: "2026-02-30") { totalCount } }'];
         yield 'a cursor of another list' => ['{ heartDays(after: "MDFhMjcxMDg=") { totalCount } }'];
     }
@@ -359,6 +397,10 @@ final class AdminGraphQLEndpointTest extends TestCase
         yield 'sleepTrend' => ['{ sleepTrend { count } }', ShowSleepTrend::class];
         yield 'heartDays' => ['{ heartDays { totalCount } }', ListHeartDays::class];
         yield 'heartTrend' => ['{ heartTrend { count } }', ShowHeartTrend::class];
+        yield 'burnedDays' => [
+            '{ burnedDays(from: "2026-12-14", through: "2026-12-14") { day } }',
+            ShowBurned::class,
+        ];
         yield 'healthStatus' => ['{ healthStatus { historyRead } }', ShowStatus::class];
         yield 'syncHealth' => ['mutation { syncHealth { status { syncAsked } } }', AskSync::class];
     }
