@@ -10,7 +10,8 @@ use RuntimeException;
 interface WeighIns
 {
     /**
-     * Those of the days given, the oldest first.
+     * Those of the days given that came from Garmin, the oldest first. Imported ones are left out: Garmin does not
+     * have them, so following it must not change or remove them.
      *
      * @return list<WeighIn>
      * @throws RuntimeException the store is down

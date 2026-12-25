@@ -26,8 +26,8 @@ use RuntimeException;
 use Tkotosz\CloudEventsOutbox\EventRecorder;
 
 /**
- * The weigh-ins in the service's PostgreSQL database (`migrations/001-health.sql`). Changes and their
- * events (into the outbox table, through the same connection) are saved in one transaction.
+ * The weigh-ins in the service's PostgreSQL database (`migrations/001-health.sql`, `004-imported-weigh-ins.sql`).
+ * Changes and their events (into the outbox table, through the same connection) are saved in one transaction.
  */
 final readonly class PostgresWeighIns implements WeighIns, ListedWeighIns, Trends
 {
@@ -45,7 +45,7 @@ final readonly class PostgresWeighIns implements WeighIns, ListedWeighIns, Trend
     {
         return array_map(self::weighIn(...), $this->rows->read(
             'SELECT ' . self::columns()
-                . ' FROM weigh_ins WHERE day BETWEEN :from AND :to ORDER BY weigh_ins.measured_at',
+                . ' FROM weigh_ins WHERE NOT imported AND day BETWEEN :from AND :to ORDER BY weigh_ins.measured_at',
             ['from' => $days->from->asString(), 'to' => $days->to->asString()],
         ));
     }

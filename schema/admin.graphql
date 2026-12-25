@@ -3,7 +3,7 @@ extend schema @link(url: "https://specs.apollo.dev/federation/v2.3", import: ["@
 "Point in time, UTC, ISO 8601 with milliseconds."
 scalar DateTime
 
-"One time on the scale, from Garmin. What the scale did not measure is null; a weight entered by hand has only the weight."
+"One time on the scale, from Garmin or imported. What the scale did not measure is null; a weight entered by hand has only the weight."
 type WeighIn {
   id: ID!
   measuredAt: DateTime!

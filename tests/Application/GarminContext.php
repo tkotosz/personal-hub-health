@@ -10,6 +10,7 @@ use App\Application\SyncGarmin\SyncGarmin;
 use App\Domain\GarminProblem;
 use App\Domain\Kind;
 use App\Infrastructure\InMemory\InMemoryGarmin;
+use App\Infrastructure\InMemory\InMemoryWeighIns;
 use App\Tests\Support\Made;
 use App\Tests\Support\TestClock;
 use Behat\Behat\Context\Context;
@@ -24,6 +25,7 @@ final class GarminContext implements Context
     public function __construct(
         private readonly Pipelines $pipelines,
         private readonly InMemoryGarmin $garmin,
+        private readonly InMemoryWeighIns $weighIns,
         private readonly TestClock $clock,
     ) {
     }
@@ -51,6 +53,12 @@ final class GarminContext implements Context
     public function theWeighInIsDeletedInGarmin(string $day): void
     {
         unset($this->garmin->readings[$day]);
+    }
+
+    #[Given('a weigh-in of :kilograms kg on :day was imported')]
+    public function aWeighInWasImported(float $kilograms, string $day): void
+    {
+        $this->weighIns->import(Made::reading("{$day}T06:00:00Z", (int) round($kilograms * 1000)));
     }
 
     #[Given('Garmin has a weigh-in that is not understood')]

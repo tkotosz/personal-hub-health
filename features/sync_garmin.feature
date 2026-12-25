@@ -8,6 +8,7 @@ Feature: Follow Garmin
     - After that the last 30 days are looked at. A new weigh-in is added, one corrected in Garmin is
       corrected, one deleted there is removed; each is announced.
     - An older weigh-in is only looked at again when the owner asks for the whole history.
+    - A weigh-in imported from somewhere else is never changed or removed: Garmin does not know it.
     - Nothing is removed when Garmin gives no weigh-in at all, or one that is not understood: then its
       answer may not be whole.
     - Nights, heart rates and calories burned are followed the same way, with two differences: only a new night is
@@ -93,6 +94,15 @@ Feature: Follow Garmin
     Then the hub has the weigh-ins:
       | day        | weight |
       | 2024-03-02 | 81.0   |
+
+  Scenario: An imported weigh-in stays when the whole history is followed
+    Given a weigh-in of 84.5 kg on "2023-05-10" was imported
+    And Garmin has a weigh-in of 82.4 kg on "2024-03-02"
+    And the hub has followed Garmin before
+    When the owner asks for the whole history
+    And the hub follows Garmin
+    And the owner lists 20 weigh-ins
+    Then the list has "82.4, 84.5" of 2, and no more follow
 
   Scenario: A problem only the owner can solve is told once
     Given Garmin has a weigh-in of 80.1 kg on "2026-12-15"
