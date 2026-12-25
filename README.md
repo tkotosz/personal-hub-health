@@ -33,6 +33,8 @@ keeps and gives out (the connection `garmin`, granted to `health`).
   changed, and what the owner deleted there is removed here.
 - Nothing is removed when Garmin's answer is empty, or has something in it this service does not
   understand: a changed format must not look like a deleted history.
+- A weigh-in from before Garmin had them can be imported straight into the table `weigh_ins`, with `imported`
+  true. It is listed and summed up like the others, and the sync never changes or removes it.
 - `syncHealth` (the tool `health_sync`) asks for one at once, of the whole history when wanted: a
   change older than 30 days is only found that way.
 - Weight, sleep, heart rate, heart rate variability and calories are asked for one after another, each with a

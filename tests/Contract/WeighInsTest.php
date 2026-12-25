@@ -13,11 +13,13 @@ use App\Application\ShowTrend\ReadModel\Trends;
 use App\Domain\BodyComposition;
 use App\Domain\Changes;
 use App\Domain\Days;
+use App\Domain\Reading;
 use App\Domain\WeighIn;
 use App\Domain\WeighIns;
 use App\Infrastructure\InMemory\InMemoryWeighIns;
 use App\Infrastructure\Postgres\PostgresWeighIns;
 use App\Infrastructure\Postgres\Transaction;
+use App\Infrastructure\Uuid7;
 use App\Tests\Support\Made;
 use App\Tests\Support\PostgresSchema;
 use Closure;
@@ -100,6 +102,22 @@ final class WeighInsTest extends TestCase
         $recent = $weighIns->of(Days::recent(new DateTimeImmutable('2026-12-16T08:00:00Z')));
 
         self::assertSame([80900, 80000], array_map(static fn (WeighIn $w) => $w->reading->weight->grams(), $recent));
+    }
+
+    /** @param Closure(): (WeighIns&ListedWeighIns&Trends) $store */
+    #[DataProvider('stores')]
+    public function testAnImportedOneIsShownButNotGivenAsGarmins(Closure $store): void
+    {
+        $weighIns = $store();
+        $imported = Made::reading('2026-12-14T06:00:00Z', 80500);
+        $weighIns instanceof InMemoryWeighIns ? $weighIns->import($imported) : self::importIntoPostgres($imported);
+        $weighIns->apply(new Changes([Made::reading('2026-12-14T06:00:00Z', 80100)]), false);
+
+        $garmins = $weighIns->of(self::december());
+
+        self::assertSame([80100], array_map(static fn (WeighIn $w) => $w->reading->weight->grams(), $garmins));
+        self::assertSame(2, $weighIns->page(new WeighInsQuery(20))->totalCount);
+        self::assertSame(2, $weighIns->trend(new TrendQuery(PeriodLength::Day))->periods[0]->count);
     }
 
     /** @param Closure(): (WeighIns&ListedWeighIns&Trends) $store */
@@ -194,6 +212,19 @@ final class WeighInsTest extends TestCase
             self::assertSame([], $weighIns->of(self::december()));
             self::assertSame([], self::events());
         }
+    }
+
+    /** As an import does it: there is no other way in for a weigh-in that is not Garmin's. */
+    private static function importIntoPostgres(Reading $reading): void
+    {
+        $pdo = self::$schema->pdo ?? throw new LogicException('no PostgreSQL');
+        $pdo->prepare('INSERT INTO weigh_ins (id, measured_at, day, weight_grams, imported) VALUES (?, ?, ?, ?, TRUE)')
+            ->execute([
+                Uuid7::at($reading->measuredAt),
+                $reading->measuredAt->format('c'),
+                $reading->day->asString(),
+                $reading->weight->grams(),
+            ]);
     }
 
     private static function december(): Days

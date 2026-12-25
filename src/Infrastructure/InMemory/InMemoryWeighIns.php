@@ -13,6 +13,7 @@ use App\Application\ShowTrend\ReadModel\Trend;
 use App\Application\ShowTrend\ReadModel\Trends;
 use App\Domain\Changes;
 use App\Domain\Days;
+use App\Domain\Reading;
 use App\Domain\WeighIn;
 use App\Domain\WeighIns;
 use App\Infrastructure\Uuid7;
@@ -24,14 +25,25 @@ final class InMemoryWeighIns implements WeighIns, ListedWeighIns, Trends
     /** @var array<string, WeighIn> by id */
     private array $weighIns = [];
 
+    /** @var array<string, true> the ids of those that did not come from Garmin */
+    private array $imported = [];
+
     /** @var list<string> the event types the real store would have recorded */
     public array $announced = [];
+
+    /** What an import does to the real store: a weigh-in that did not come from Garmin. */
+    public function import(Reading $reading): void
+    {
+        $weighIn = new WeighIn(Uuid7::at($reading->measuredAt), $reading);
+        $this->weighIns[$weighIn->id] = $weighIn;
+        $this->imported[$weighIn->id] = true;
+    }
 
     public function of(Days $days): array
     {
         return array_values(array_filter(
             $this->sorted(),
-            static fn (WeighIn $w): bool => $days->include($w->reading->day),
+            fn (WeighIn $w): bool => $days->include($w->reading->day) && !isset($this->imported[$w->id]),
         ));
     }
 
